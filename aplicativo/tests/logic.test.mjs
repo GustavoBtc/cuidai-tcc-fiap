@@ -1,0 +1,122 @@
+// Testa as regras do app (src/lib/logic.ts) com o Node 22.6+ (remoção de tipos nativa).
+// Rodar: npm test
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as L from '../src/lib/logic.ts';
+
+const file = { fileName: 'receita.pdf', fileUri: 'file:///receita.pdf', mimeType: 'application/pdf' };
+
+test('estado inicial tem duas pessoas cuidadas e três compromissos', () => {
+  const s = L.initial();
+  assert.equal(s.careRecipients.length, 2);
+  assert.equal(s.tasks.length, 3);
+  assert.equal(L.migrate(null).people.length, 4);
+});
+
+test('aceite só para convidado ou tarefa sem responsável', () => {
+  const s = L.initial();
+  assert.throws(() => L.acceptTask(s, 't1'), /não está disponível/); // Marta não foi convidada
+  s.activeUser = 'paulo';
+  L.acceptTask(s, 't1');
+  assert.equal(L.findTask(s, 't1').ownerId, 'paulo');
+  assert.equal(L.findTask(s, 't1').status, 'accepted');
+  s.activeUser = 'marta';
+  L.acceptTask(s, 't2'); // sem responsável: qualquer um assume
+  assert.equal(L.findTask(s, 't2').ownerId, 'marta');
+});
+
+test('recusa passa para o substituto; substituição volta a pendente', () => {
+  const s = L.initial();
+  s.activeUser = 'paulo';
+  L.declineTask(s, 't1');
+  const t = L.findTask(s, 't1');
+  assert.equal(t.inviteeId, 'carla');
+  assert.equal(t.status, 'pending');
+  s.activeUser = 'carla';
+  L.acceptTask(s, 't1');
+  L.replaceTask(s, 't1');
+  assert.equal(t.status, 'unassigned'); // substituto era a própria Carla
+});
+
+test('só o responsável conclui, com comprovante no repositório', () => {
+  const s = L.initial();
+  assert.throws(() => L.finishTask(s, 't3', 'ok'));
+  s.activeUser = 'marina';
+  L.finishTask(s, 't3', 'Feito', { file, category: 'Laudo' });
+  const t = L.findTask(s, 't3');
+  assert.equal(t.status, 'done');
+  assert.ok(s.libraryDocs.find(d => d.id === t.proofDocumentId && d.taskId === 't3'));
+});
+
+test('novo compromisso valida responsável e substituto diferentes', () => {
+  const s = L.initial();
+  const base = { title: 'Consulta da avó', recipientId: 'r1', date: '2027-01-10', time: '08:00', place: 'Clínica', inviteeId: 'carla', backupId: 'carla', note: '' };
+  assert.throws(() => L.saveTask(s, base), /diferentes/);
+  const t = L.saveTask(s, { ...base, backupId: 'marina' });
+  assert.equal(t.status, 'pending');
+  assert.equal(s.activity[0].title, 'Compromisso criado');
+});
+
+test('medicamento com receita aparece em Documentos e dose reduz o saldo', () => {
+  const s = L.initial();
+  const m = L.saveMedication(s, { name: 'Medicamento C', recipientId: 'r2', prescribedOn: L.today(), endsOn: '', stock: '5', unit: 'comprimidos', doseQuantity: '1,5', times: ['10:00', '08:00', '10:00'], note: '' }, file);
+  assert.deepEqual(m.times, ['08:00', '10:00']);
+  assert.equal(m.doseQuantity, 1.5);
+  const doc = s.libraryDocs.find(d => d.id === m.prescriptionDocumentId);
+  assert.equal(doc.category, 'Receita médica');
+  assert.equal(doc.recipientId, 'r2');
+  const dose = L.dosesOn(s, L.today(), true).find(d => d.med.id === m.id && d.time === '08:00');
+  L.registerMedEvent(s, { type: 'dose', medicationId: m.id, doseKey: dose.key, note: '' });
+  assert.equal(L.findMed(s, m.id).stock, 3.5);
+  assert.throws(() => L.registerMedEvent(s, { type: 'dose', medicationId: m.id, doseKey: dose.key, note: '' }), /já foi registrada/);
+  L.registerMedEvent(s, { type: 'purchase', medicationId: m.id, quantity: '10', note: '' });
+  assert.equal(L.findMed(s, m.id).stock, 13.5);
+});
+
+test('horário inválido e fim antes do início são recusados', () => {
+  const s = L.initial();
+  const v = { name: 'X', recipientId: 'r1', prescribedOn: '2027-01-10', endsOn: '', stock: '1', unit: 'un', doseQuantity: '1', times: ['25:00'], note: '' };
+  assert.throws(() => L.saveMedication(s, v), /horário/);
+  assert.throws(() => L.saveMedication(s, { ...v, times: ['08:00'], endsOn: '2027-01-01' }), /fim/);
+});
+
+test('filtro por pessoa cuidada separa compromissos e doses', () => {
+  const s = L.initial();
+  s.activeRecipient = 'r1';
+  assert.ok(L.orderedTasks(s).every(t => t.recipientId === 'r1'));
+  assert.ok(L.dosesOn(s).every(d => d.med.recipientId === 'r1'));
+  s.activeRecipient = 'all';
+  assert.equal(L.orderedTasks(s).length, 3);
+});
+
+test('nova pessoa cuidada vira o filtro ativo; familiar repetido é recusado', () => {
+  const s = L.initial();
+  const p = L.saveRecipient(s, { name: 'Dona Ana', relation: 'Avó', note: '' });
+  assert.equal(s.activeRecipient, p.id);
+  assert.throws(() => L.addMember(s, { name: 'marta', role: 'collaborator' }), /já está/);
+});
+
+test('remover documento limpa vínculos', () => {
+  const s = L.initial();
+  const d = L.addDocument(s, { name: 'Pedido', category: 'Pedido de exame', recipientId: 'r1', taskId: 't1', file });
+  assert.equal(L.findTask(s, 't1').documents.at(-1).libraryDocId, d.id);
+  const uris = L.removeLibraryDoc(s, d.id);
+  assert.deepEqual(uris, [file.fileUri]);
+  assert.ok(!L.findTask(s, 't1').documents.some(x => x.libraryDocId === d.id));
+});
+
+test('lembretes: só futuros, ordenados, sem doses já tomadas e no máximo 60', () => {
+  const s = L.initial();
+  const now = new Date();
+  const list = L.upcomingReminders(s, now);
+  assert.ok(list.length > 0 && list.length <= 60);
+  assert.ok(list.every(r => r.date > now));
+  for (let i = 1; i < list.length; i++) assert.ok(list[i - 1].date <= list[i].date);
+  assert.ok(list.some(r => r.id.startsWith('task-hour|t1')));
+});
+
+test('arquivo .ics é gerado para compromisso e doses', () => {
+  const s = L.initial();
+  assert.match(L.taskIcs(s, L.findTask(s, 't1')), /BEGIN:VEVENT[\s\S]*SUMMARY:Consulta de acompanhamento/);
+  assert.match(L.medicationIcs(s), /Lembrete: Dona Lúcia · Medicamento fictício A/);
+});

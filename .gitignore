@@ -1,0 +1,36 @@
+# Dependências
+node_modules/
+
+# Expo / React Native (build e cache locais)
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+*.tsbuildinfo
+
+# Arquivos nativos gerados e chaves de assinatura
+/ios
+/android
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# Ambiente e configurações locais
+.env
+.env.*
+.env*.local
+.claude/settings.local.json
+
+# Logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.metro-health-check*
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini

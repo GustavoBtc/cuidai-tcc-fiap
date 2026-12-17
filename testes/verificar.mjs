@@ -1,0 +1,54 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+const html=fs.readFileSync('abrir_cuidai.html','utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+if(!script)throw Error('Script ausente');
+const events={},elements=new Map(),storage=new Map();
+function el(id){if(!elements.has(id)){const fields=new Proxy({}, {get(target,key){if(!(key in target))target[key]={value:'',files:[],required:false};return target[key]}});elements.set(id,{id,innerHTML:'',textContent:'',style:{},value:'',dataset:{},elements:fields,setAttribute(){},addEventListener(type,fn){this[type]=fn},showModal(){this.open=true},close(){this.open=false},reset(){}})}return elements.get(id)}
+el('taskForm').elements.recipientId=el('taskRecipient');el('medicationForm').elements.recipientId=el('medRecipient');el('documentForm').elements.recipientId=el('documentRecipient');
+class FakeFileReader{readAsDataURL(file){this.result='data:'+file.type+';base64,JVBERi0=';this.onload()}}
+class FakeFormData{constructor(form){this.values=Object.entries(form._data||{})}*[Symbol.iterator](){yield* this.values}}
+const context={document:{getElementById:el,querySelectorAll(){return []},addEventListener(type,fn){events[type]=fn},createElement(){return {click(){},remove(){}}},body:{append(){}}},window:{scrollTo(){}},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},navigator:{},FormData:FakeFormData,URL,Blob,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,FileReader:FakeFileReader,confirm:()=>true,console};
+vm.runInNewContext(script,context);
+const state=()=>JSON.parse(storage.get('rede-cuidado-portfolio-v3'));
+const click=async dataset=>events.click({target:{closest:()=>({dataset})}});
+const submit=async id=>el(id).submit({preventDefault(){},currentTarget:el(id)});
+const change=(id,value)=>events.change({target:{id,value,dataset:{}}});
+for(const route of ['home','tasks','calendar','daily','medications','family','recipients','documents','alerts','activity','about']){await click({route});if(!el('screen').innerHTML)throw Error('Tela vazia: '+route)}
+await click({route:'recipients'});
+if(!el('screen').innerHTML.includes('Dona Lúcia')||!el('screen').innerHTML.includes('Sr. João'))throw Error('Duas pessoas não aparecem');
+change('activePerson','paulo');
+await click({action:'new-recipient'});
+const rf=el('recipientForm').elements;rf.id.value='';rf.name.value='Dona Ana';rf.relation.value='Avó';rf.note.value='Exemplo';
+await submit('recipientForm');
+let s=state(),r3=s.careRecipients.find(x=>x.name==='Dona Ana');if(!r3||s.activeRecipient!==r3.id)throw Error('Cadastro de pessoa cuidada falhou');
+await click({action:'new-task'});
+if(el('taskRecipient').value!==r3.id)throw Error('Novo compromisso não selecionou pessoa cuidada');
+el('taskForm')._data={id:'',recipientId:r3.id,title:'Consulta da avó',date:'2027-01-10',time:'08:00',place:'Clínica',inviteeId:'carla',backupId:'marina',note:'Teste'};
+await submit('taskForm');
+s=state();const t=s.tasks.find(x=>x.title==='Consulta da avó');if(!t||t.recipientId!==r3.id)throw Error('Familiar não criou compromisso para terceira pessoa');
+await click({action:'new-med'});
+const mf=el('medicationForm').elements;mf.id.value='';mf.name.value='Medicamento fictício C';mf.prescribedOn.value=new Date().toISOString().slice(0,10);mf.endsOn.value='';mf.stock.value='5';mf.unit.value='comprimidos';mf.doseQuantity.value='1';mf.times.value='10:00';mf.note.value='Teste';mf.prescription.files=[{name:'receita-exemplo.pdf',type:'application/pdf',size:200}];
+await submit('medicationForm');
+s=state();const m=s.medications.find(x=>x.name==='Medicamento fictício C');if(!m||m.recipientId!==r3.id)throw Error('Familiar não criou medicamento para terceira pessoa');
+if(!m.prescriptionDocumentId||!s.libraryDocs.find(x=>x.id===m.prescriptionDocumentId&&x.category==='Receita médica'&&x.medicationId===m.id))throw Error('Upload da receita não foi ligado ao medicamento e documentos');
+await click({action:'edit-med',med:m.id});mf.prescription.files=[];mf.prescriptionCamera.files=[{name:'foto-receita.jpg',type:'image/jpeg',size:200}];await submit('medicationForm');
+s=state();const updated=s.medications.find(x=>x.id===m.id);if(updated.prescriptionDocumentId===m.prescriptionDocumentId||!s.libraryDocs.find(x=>x.id===updated.prescriptionDocumentId&&x.fileName==='foto-receita.jpg'))throw Error('Foto da receita não atualizou o medicamento');
+await click({action:'new-document'});
+const df=el('documentForm').elements;df.name.value='Receita fictícia';df.category.value='Receita médica';df.file.files=[{name:'receita.pdf',type:'application/pdf',size:200}];
+await submit('documentForm');
+s=state();if(!s.libraryDocs.find(x=>x.name==='Receita fictícia'&&x.recipientId===r3.id))throw Error('Documento não vinculado à pessoa cuidada');
+change('activeRecipient','r1');
+await click({route:'tasks'});if(el('screen').innerHTML.includes('Consulta da avó')||el('screen').innerHTML.includes('Separar documentos da próxima visita'))throw Error('Filtro de compromissos vazou dados');
+await click({route:'medications'});if(el('screen').innerHTML.includes('Medicamento fictício C')||el('screen').innerHTML.includes('Medicamento fictício B'))throw Error('Filtro de medicamentos vazou dados');
+await click({route:'documents'});if(el('screen').innerHTML.includes('Receita fictícia'))throw Error('Filtro de documentos vazou dados');
+await click({route:'activity'});if(el('screen').innerHTML.includes('Consulta da avó'))throw Error('Filtro de histórico vazou dados');
+change('activeRecipient','all');
+await click({route:'tasks'});if(!el('screen').innerHTML.includes('Consulta da avó'))throw Error('Visão conjunta não mostra terceira pessoa');
+await click({action:'finish',id:t.id});if(el('outcomeDialog').open)throw Error('Familiar não responsável conseguiu concluir tarefa');
+change('activePerson','carla');await click({action:'accept',id:t.id});
+s=state();if(s.tasks.find(x=>x.id===t.id).ownerId!=='carla')throw Error('Aceite de responsável falhou');
+await click({action:'finish',id:t.id});if(!el('outcomeDialog').open)throw Error('Responsável não conseguiu concluir tarefa');
+el('outcomeForm').elements.outcome.value='Concluída';el('outcomeForm').elements.proof.files=[];el('outcomeForm').elements.camera.files=[];
+await submit('outcomeForm');s=state();if(s.tasks.find(x=>x.id===t.id).status!=='done')throw Error('Conclusão da tarefa falhou');
+console.log('11 telas, criação por familiar, três pessoas cuidadas e filtros separados: OK');
