@@ -260,10 +260,10 @@ function MedEventForm({ type, medicationId, doseKey }: { type: 'dose' | 'purchas
   const purchase = type === 'purchase';
   return (
     <Frame title={purchase ? 'Registrar compra' : 'Confirmar dose'}
-      subtitle={purchase ? 'A quantidade comprada será somada ao saldo.' : 'A dose confirmada será descontada do saldo.'}
+      subtitle={purchase ? `Informe a quantidade em ${m?.unit ?? 'unidades'}. Ela será somada ao saldo atual.` : 'A dose confirmada será descontada do saldo.'}
       onSave={save} saveLabel={purchase ? 'Registrar' : 'Confirmar'} saving={saving}>
       {m ? <Notice kind="good">{m.name} · saldo atual {m.stock} {m.unit}{purchase ? '' : ` · dose de ${m.doseQuantity} ${m.unit}`}</Notice> : null}
-      {purchase ? <TextField label="Quantidade comprada" value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" /> : null}
+      {purchase ? <TextField label={`Quantidade comprada${m ? ' (em ' + m.unit + ')' : ''}`} value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" placeholder="Ex.: 30" /> : null}
       <TextField label="Observação opcional" value={note} onChangeText={setNote} multiline maxLength={250} />
       <AttachmentPicker label="Comprovante (opcional)" value={file} onChange={setFile} />
     </Frame>

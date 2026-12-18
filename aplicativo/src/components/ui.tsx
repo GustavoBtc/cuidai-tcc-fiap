@@ -320,7 +320,7 @@ export const styles = StyleSheet.create({
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   empty: { padding: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.dashed, borderRadius: radius.lg, backgroundColor: '#fbfdfb' },
   notice: { borderRadius: radius.md, padding: 12 },
-  button: { flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, paddingVertical: 12, paddingHorizontal: 16, alignSelf: 'flex-start' },
+  button: { flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, paddingVertical: 12, paddingHorizontal: 16, alignSelf: 'flex-start', borderWidth: 1, borderColor: 'transparent' },
   buttonSmall: { paddingVertical: 8, paddingHorizontal: 11 },
   buttonText: { fontWeight: '800', fontSize: 15 },
   pill: { borderRadius: radius.pill, paddingVertical: 5, paddingHorizontal: 9, alignSelf: 'flex-start' },

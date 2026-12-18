@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { MedLogRow, openDoc } from '@/components/domain';
 import { Button, Card, Empty, Heading, P, RecipientChip, Row, Screen, SectionHead, Tag } from '@/components/ui';
@@ -51,7 +50,7 @@ export default function Medications() {
       }) : <Empty>Nenhum medicamento cadastrado.</Empty>}
 
       <Card>
-        <SectionHead title="Histórico de doses e compras" right={<Button small variant="ghost" title="Rotina" onPress={() => router.navigate('/rotina')} />} />
+        <SectionHead title="Histórico de doses e compras" />
         {logs.length ? logs.map(x => <MedLogRow key={x.id} entry={x} />) : <Empty>Nenhum registro ainda.</Empty>}
       </Card>
     </Screen>
