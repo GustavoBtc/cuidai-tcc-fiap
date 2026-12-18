@@ -211,6 +211,47 @@ export function Choice<T extends string>({ label, options, value, onChange, disa
   );
 }
 
+/** Lista suspensa: toca no campo, a lista abre logo abaixo e o usuário escolhe uma opção. */
+export function SelectField<T extends string>({ label, options, value, onChange, placeholder = 'Selecione' }: {
+  label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const shown = q.trim() ? options.filter(o => norm(o.label).includes(norm(q.trim()))) : options;
+  const current = options.find(o => o.value === value);
+  return (
+    <View style={styles.formItem}>
+      <Label>{label}</Label>
+      <Pressable onPress={() => { setOpen(o => !o); setQ(''); }} accessibilityRole="combobox" accessibilityState={{ expanded: open }}
+        accessibilityLabel={label} style={[styles.input, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }]}>
+        <Text style={{ flex: 1, fontSize: 15, color: current ? colors.ink : '#8a9c94' }}>{current ? current.label : placeholder}</Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+      </Pressable>
+      {open ? (
+        <TextInput value={q} onChangeText={setQ} autoFocus autoCorrect={false} autoCapitalize="none" placeholder="Digite para buscar"
+          placeholderTextColor="#8a9c94" accessibilityLabel={`Buscar em ${label}`} style={[styles.input, { marginTop: 4 }]} />
+      ) : null}
+      {open ? (
+        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 260, borderWidth: 1, borderColor: colors.inputLine, borderRadius: radius.sm, backgroundColor: '#fff', marginTop: 4 }}>
+          {!shown.length ? <Text style={{ padding: 12, color: colors.muted }}>Nenhuma opção encontrada.</Text> : null}
+          {shown.map(o => {
+            const selected = o.value === value;
+            return (
+              <Pressable key={o.value || '_'} onPress={() => { onChange(o.value); setOpen(false); setQ(''); }}
+                accessibilityRole="menuitem" accessibilityState={{ selected }}
+                style={{ paddingVertical: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: selected ? colors.sage : '#fff', borderBottomWidth: 1, borderBottomColor: colors.line }}>
+                <Text style={{ flex: 1, fontSize: 15, color: colors.ink, fontWeight: selected ? '700' : '400' }}>{o.label}</Text>
+                {selected ? <Ionicons name="checkmark" size={18} color={colors.green} /> : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
 /** Campo de data (AAAA-MM-DD) ou horário (HH:MM) com o seletor nativo. */
 export function DateTimeField({ label, value, onChange, mode, optional }: {
   label: string; value: string; onChange: (v: string) => void; mode: 'date' | 'time'; optional?: boolean;

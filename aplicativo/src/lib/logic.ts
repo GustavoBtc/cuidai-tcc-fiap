@@ -13,6 +13,9 @@ export type Task = {
   inviteeId: string; ownerId: string; backupId: string; status: TaskStatus;
   note: string; recipientId: string; outcome: string; documents: TaskDoc[]; proofDocumentId?: string;
 };
+/** Unidades de medida disponíveis para medicamentos. */
+export const MED_UNITS = ['comprimido(s)', 'fração(ões) (½)', 'fração(ões) (¼)', 'unidade(s)', 'mL', 'gota(s)', 'colher(es)', 'copo-medida(s)', 'sachê(s)', 'g', 'mg', 'mcg', 'UI', 'medida(s)', 'scoop(s)', 'jato(s)', 'inalação(ões)', 'cápsula(s)', 'aplicação(ões)', 'cm (ponta do dedo)', 'adesivo(s)', 'aplicador(es)'];
+
 export type Medication = {
   id: string; name: string; prescribedOn: string; endsOn: string; stock: number; unit: string;
   doseQuantity: number; times: string[]; note: string; recipientId: string; prescriptionDocumentId?: string;
@@ -73,8 +76,8 @@ export function initial(): State {
       { id: 'a2', title: 'Consulta criada', detail: 'Aguardando confirmação de Paulo', recipientId: 'r1', actorId: 'marta', at: now },
     ],
     medications: [
-      { id: 'm1', name: 'Medicamento fictício A', prescribedOn: addDays(-5), endsOn: '', stock: 12, unit: 'comprimidos', doseQuantity: 1, times: ['08:00', '20:00'], note: 'Exemplo para testar a rotina. Não representa orientação médica.', recipientId: 'r1' },
-      { id: 'm2', name: 'Medicamento fictício B', prescribedOn: addDays(-3), endsOn: '', stock: 8, unit: 'comprimidos', doseQuantity: 1, times: ['09:00'], note: 'Exemplo da segunda pessoa cuidada.', recipientId: 'r2' },
+      { id: 'm1', name: 'Medicamento fictício A', prescribedOn: addDays(-5), endsOn: '', stock: 12, unit: 'comprimido(s)', doseQuantity: 1, times: ['08:00', '20:00'], note: 'Exemplo para testar a rotina. Não representa orientação médica.', recipientId: 'r1' },
+      { id: 'm2', name: 'Medicamento fictício B', prescribedOn: addDays(-3), endsOn: '', stock: 8, unit: 'comprimido(s)', doseQuantity: 1, times: ['09:00'], note: 'Exemplo da segunda pessoa cuidada.', recipientId: 'r2' },
     ],
     careRecipients: [
       { id: 'r1', name: 'Dona Lúcia', relation: 'Mãe', note: 'Exemplo fictício' },
@@ -139,7 +142,23 @@ export const taskPermissions = (s: State, t: Task) => ({
   finish: t.status === 'accepted' && t.ownerId === s.activeUser,
 });
 
-export const isLowStock = (m: Medication) => m.stock <= m.doseQuantity * 2;
+/** Avisa quando o saldo cobre no máximo este número de dias de doses. */
+export const STOCK_ALERT_DAYS = 3;
+export type StockStatus = 'ok' | 'low' | 'out';
+const dailyUse = (m: Medication) => m.doseQuantity * Math.max(m.times.length, 1);
+/** 'out': não dá para uma dose; 'low': cobre até STOCK_ALERT_DAYS dias; 'ok': saldo confortável. */
+export const stockStatus = (m: Medication): StockStatus =>
+  m.stock < m.doseQuantity ? 'out' : m.stock <= dailyUse(m) * STOCK_ALERT_DAYS ? 'low' : 'ok';
+export const stockDaysLeft = (m: Medication) => Math.floor(m.stock / dailyUse(m));
+export const isLowStock = (m: Medication) => stockStatus(m) !== 'ok';
+export function stockMessage(m: Medication) {
+  if (stockStatus(m) === 'out') return `${m.name}: o saldo acabou (${m.stock} ${m.unit}). Registre a compra.`;
+  const d = stockDaysLeft(m);
+  return `${m.name}: restam ${m.stock} ${m.unit}, para ${d < 1 ? 'menos de 1 dia' : d === 1 ? 'cerca de 1 dia' : 'cerca de ' + d + ' dias'}. Providencie a compra.`;
+}
+const prescriptionActive = (m: Medication) => !m.endsOn || m.endsOn >= today();
+/** Medicamentos com saldo baixo ou zerado, da pessoa cuidada selecionada, com prescrição em vigor. */
+export const lowStockMeds = (s: State) => s.medications.filter(m => shown(s, m.recipientId) && prescriptionActive(m) && isLowStock(m));
 
 // ---------- Ações (mutam o rascunho; lançam Error com mensagem para o usuário) ----------
 export function log(s: State, title: string, detail: string, recipientId = '') {
@@ -255,13 +274,17 @@ export type MedInput = { id?: string; name: string; recipientId: string; prescri
 export function saveMedication(s: State, v: MedInput, prescription?: StoredFile) {
   const times = [...new Set(v.times.map(x => x.trim()).filter(Boolean))].sort();
   if (!v.name.trim()) throw Error('Informe o nome do medicamento.');
-  if (!times.length || times.some(x => !TIME_RE.test(x))) throw Error('Adicione ao menos um horário no formato 08:00.');
-  if (v.endsOn && v.endsOn < v.prescribedOn) throw Error('O fim da prescrição deve ser após o início.');
   if (!recipient(s, v.recipientId)) throw Error('Escolha a pessoa cuidada.');
+  if (!v.prescribedOn) throw Error('Informe a data da prescrição.');
+  if (v.endsOn && v.endsOn < v.prescribedOn) throw Error('O fim da prescrição deve ser após o início.');
+  if (!v.unit.trim()) throw Error('Escolha a unidade.');
   const stock = parseNumber(v.stock), doseQuantity = parseNumber(v.doseQuantity);
-  if (!Number.isFinite(stock) || stock < 0) throw Error('Informe uma quantidade disponível válida.');
-  if (!Number.isFinite(doseQuantity) || doseQuantity <= 0) throw Error('Informe a quantidade por dose.');
-  if (!v.unit.trim()) throw Error('Informe a unidade (ex.: comprimidos).');
+  if (!String(v.stock).trim() || !Number.isFinite(stock)) throw Error('Informe a quantidade disponível.');
+  if (stock < 0) throw Error('A quantidade disponível não pode ser negativa.');
+  if (!String(v.doseQuantity).trim() || !Number.isFinite(doseQuantity)) throw Error('Informe a quantidade por dose.');
+  if (doseQuantity < 1) throw Error('A quantidade por dose deve ser 1 ou mais.');
+  if (!times.length) throw Error('Adicione pelo menos um horário no dia.');
+  if (times.some(x => !TIME_RE.test(x))) throw Error('Use horários no formato 08:00.');
   const data = { name: v.name.trim(), recipientId: v.recipientId, prescribedOn: v.prescribedOn, endsOn: v.endsOn, stock, unit: v.unit.trim(), doseQuantity, times, note: v.note.trim() };
   let m = v.id ? findMed(s, v.id) : undefined;
   if (m) {
@@ -292,7 +315,8 @@ export function registerMedEvent(s: State, v: { type: 'dose' | 'purchase'; medic
   m.stock = Math.round((m.stock + (v.type === 'purchase' ? quantity : -quantity)) * 100) / 100;
   s.medLog.push({ id: uid(), type: v.type, medicationId: m.id, recipientId: m.recipientId, doseKey: key, quantity, note: v.note.trim(), documentId, date: today(), at: new Date().toISOString(), actorId: s.activeUser });
   log(s, v.type === 'purchase' ? 'Compra registrada' : 'Dose tomada', m.name + ' · ' + quantity + ' ' + m.unit, m.recipientId);
-  return v.type === 'purchase' ? 'Compra registrada e saldo atualizado.' : 'Dose registrada e saldo atualizado.';
+  if (v.type === 'purchase') return 'Compra registrada e saldo atualizado.';
+  return 'Dose registrada e saldo atualizado.' + (isLowStock(m) ? ' Atenção: ' + stockMessage(m) : '');
 }
 
 export function saveRecipient(s: State, v: { id?: string; name: string; relation: string; note: string }) {
@@ -347,6 +371,11 @@ export function upcomingReminders(s: State, now = new Date(), days = 7, limit = 
     for (const d of dosesOn(s, date, true)) {
       if (d.done) continue;
       list.push({ id: 'dose|' + d.key, date: toDateTime(date, d.time), title: 'Hora do medicamento', body: `${recipientName(s, d.med.recipientId)} · ${d.med.name} · ${d.med.doseQuantity} ${d.med.unit} às ${d.time}` });
+    }
+  }
+  for (const m of s.medications.filter(m => prescriptionActive(m) && isLowStock(m))) {
+    for (let n = 0; n < days; n++) {
+      list.push({ id: `stock|${m.id}|${n}`, date: toDateTime(addDays(n, now), '09:00'), title: stockStatus(m) === 'out' ? 'Medicamento acabou' : 'Medicamento acabando', body: `${recipientName(s, m.recipientId)} · ${stockMessage(m)}` });
     }
   }
   for (const t of s.tasks) {

@@ -80,6 +80,34 @@ test('horário inválido e fim antes do início são recusados', () => {
   assert.throws(() => L.saveMedication(s, { ...v, times: ['08:00'], endsOn: '2027-01-01' }), /fim/);
 });
 
+test('campos obrigatórios do medicamento', () => {
+  const s = L.initial();
+  const ok = { name: 'X', recipientId: 'r1', prescribedOn: '2027-01-10', endsOn: '', stock: '0', unit: 'mL', doseQuantity: '1', times: ['08:00'], note: '' };
+  const bad = (patch, re) => assert.throws(() => L.saveMedication(s, { ...ok, ...patch }), re);
+  bad({ name: ' ' }, /nome/);
+  bad({ prescribedOn: '' }, /data da prescrição/);
+  bad({ unit: '' }, /unidade/);
+  bad({ stock: '' }, /disponível/);
+  bad({ stock: '-1' }, /negativa/);
+  bad({ doseQuantity: '' }, /por dose/);
+  bad({ doseQuantity: '0,5' }, /1 ou mais/);
+  bad({ times: [] }, /pelo menos um horário/);
+  assert.doesNotThrow(() => L.saveMedication(s, ok));
+});
+
+test('saldo baixo: status, mensagem e lembretes', () => {
+  const s = L.initial();
+  const m = { ...s.medications[0], stock: 50, doseQuantity: 1, times: ['08:00', '20:00'], endsOn: '' };
+  assert.equal(L.stockStatus(m), 'ok');
+  assert.equal(L.stockStatus({ ...m, stock: 6 }), 'low');
+  assert.equal(L.stockStatus({ ...m, stock: 0 }), 'out');
+  assert.match(L.stockMessage({ ...m, stock: 4 }), /restam 4/);
+  s.medications[0] = { ...m, stock: 4 };
+  assert.ok(L.upcomingReminders(s).some(r => r.id.startsWith('stock|' + m.id)));
+  s.medications[0] = { ...m, stock: 50 };
+  assert.ok(!L.upcomingReminders(s).some(r => r.id.startsWith('stock|' + m.id)));
+});
+
 test('filtro por pessoa cuidada separa compromissos e doses', () => {
   const s = L.initial();
   s.activeRecipient = 'r1';

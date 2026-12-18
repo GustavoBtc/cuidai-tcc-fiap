@@ -28,7 +28,7 @@ el('taskForm')._data={id:'',recipientId:r3.id,title:'Consulta da avó',date:'202
 await submit('taskForm');
 s=state();const t=s.tasks.find(x=>x.title==='Consulta da avó');if(!t||t.recipientId!==r3.id)throw Error('Familiar não criou compromisso para terceira pessoa');
 await click({action:'new-med'});
-const mf=el('medicationForm').elements;mf.id.value='';mf.name.value='Medicamento fictício C';mf.prescribedOn.value=new Date().toISOString().slice(0,10);mf.endsOn.value='';mf.stock.value='5';mf.unit.value='comprimidos';mf.doseQuantity.value='1';mf.times.value='10:00';mf.note.value='Teste';mf.prescription.files=[{name:'receita-exemplo.pdf',type:'application/pdf',size:200}];
+const mf=el('medicationForm').elements;mf.id.value='';mf.name.value='Medicamento fictício C';mf.prescribedOn.value=new Date().toISOString().slice(0,10);mf.endsOn.value='';mf.stock.value='5';mf.unit.value='comprimido(s)';mf.doseQuantity.value='1';mf.times.value='10:00';mf.note.value='Teste';mf.prescription.files=[{name:'receita-exemplo.pdf',type:'application/pdf',size:200}];
 await submit('medicationForm');
 s=state();const m=s.medications.find(x=>x.name==='Medicamento fictício C');if(!m||m.recipientId!==r3.id)throw Error('Familiar não criou medicamento para terceira pessoa');
 if(!m.prescriptionDocumentId||!s.libraryDocs.find(x=>x.id===m.prescriptionDocumentId&&x.category==='Receita médica'&&x.medicationId===m.id))throw Error('Upload da receita não foi ligado ao medicamento e documentos');

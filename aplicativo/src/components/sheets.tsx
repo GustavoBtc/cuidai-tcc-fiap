@@ -5,13 +5,13 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deleteFiles, storeFile, type PickedFile } from '@/lib/files';
 import {
-  addDays, addDocument, addMember, DOC_CATEGORIES, defaultRecipient, findMed, findTask, finishTask, PROOF_CATEGORIES,
+  addDays, addDocument, addMember, DOC_CATEGORIES, defaultRecipient, findMed, findTask, finishTask, MED_UNITS, PROOF_CATEGORIES,
   recipient, registerMedEvent, saveMedication, saveRecipient, saveTask, today, type Role, type StoredFile,
 } from '@/lib/logic';
 import { useStore, type Sheet } from '@/store';
 import { colors } from '@/theme';
 import { AttachmentPicker } from './domain';
-import { Button, Choice, DateTimeField, Label, Notice, TextField } from './ui';
+import { Button, Choice, DateTimeField, Label, Notice, SelectField, TextField } from './ui';
 
 export function SheetHost() {
   const { sheet, closeSheet } = useStore();
@@ -193,13 +193,14 @@ function MedicationForm({ id }: { id?: string }) {
   const currentDoc = m?.prescriptionDocumentId ? state.libraryDocs.find(d => d.id === m.prescriptionDocumentId) : undefined;
   const [v, setV] = useState({
     name: m?.name || '', recipientId: m?.recipientId || defaultRecipient(state), prescribedOn: m?.prescribedOn || today(), endsOn: m?.endsOn || '',
-    stock: String(m?.stock ?? 0), unit: m?.unit || 'comprimidos', doseQuantity: String(m?.doseQuantity ?? 1), note: m?.note || '',
+    stock: String(m?.stock ?? 0), unit: m?.unit || 'comprimido(s)', doseQuantity: String(m?.doseQuantity ?? 1), note: m?.note || '',
   });
   const [times, setTimes] = useState<string[]>(m?.times || ['08:00']);
   const [newTime, setNewTime] = useState('');
   const [file, setFile] = useState<PickedFile | null>(null);
   const { saving, setSaving, store } = useStoring();
   const set = (k: keyof typeof v) => (x: string) => setV(o => ({ ...o, [k]: x }));
+  const unitOptions = [...MED_UNITS, ...(v.unit && !MED_UNITS.includes(v.unit) ? [v.unit] : [])];
   const save = async () => {
     setSaving(true);
     const stored = await store(file);
@@ -218,10 +219,8 @@ function MedicationForm({ id }: { id?: string }) {
         <View style={{ flex: 1 }}><DateTimeField label="Data da prescrição" mode="date" value={v.prescribedOn} onChange={set('prescribedOn')} /></View>
         <View style={{ flex: 1 }}><DateTimeField label="Fim (se houver)" mode="date" value={v.endsOn} onChange={set('endsOn')} optional /></View>
       </View>
-      <View style={s.two}>
-        <View style={{ flex: 1 }}><TextField label="Quantidade disponível" value={v.stock} onChangeText={set('stock')} keyboardType="decimal-pad" /></View>
-        <View style={{ flex: 1 }}><TextField label="Unidade" value={v.unit} onChangeText={set('unit')} maxLength={30} placeholder="Ex.: comprimidos" /></View>
-      </View>
+      <SelectField label="Unidade" options={unitOptions.map(u => ({ value: u, label: u }))} value={v.unit} onChange={set('unit')} />
+      <TextField label="Quantidade disponível" value={v.stock} onChangeText={set('stock')} keyboardType="decimal-pad" />
       <TextField label="Quantidade por dose" value={v.doseQuantity} onChangeText={set('doseQuantity')} keyboardType="decimal-pad" />
       <View style={{ gap: 6 }}>
         <Label>Horários diários</Label>

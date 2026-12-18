@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { DoseRow, TaskRow } from '@/components/domain';
 import { Button, Card, Empty, Logo, Notice, P, Screen, SectionHead, B } from '@/components/ui';
-import { current, dosesOn, orderedTasks, today } from '@/lib/logic';
+import { current, dosesOn, lowStockMeds, orderedTasks, stockMessage, today } from '@/lib/logic';
 import { useStore } from '@/store';
 import { colors, radius } from '@/theme';
 
@@ -15,6 +15,7 @@ export default function Home() {
   const done = tasks.filter(t => t.status === 'done').length;
   const doses = dosesOn(state);
   const pending = doses.filter(d => !d.done);
+  const lowMeds = lowStockMeds(state);
   const todayTasks = tasks.filter(t => t.date === today() && t.status !== 'done');
 
   return (
@@ -34,6 +35,13 @@ export default function Home() {
         <Stat value={accepted} label="confirmados" />
         <Stat value={done} label="concluídos" />
       </View>
+
+      {lowMeds.length ? (
+        <Card>
+          <SectionHead title="Medicamentos acabando" right={<Button small variant="ghost" title="Ver" onPress={() => router.navigate('/medicamentos')} />} />
+          {lowMeds.map(m => <Notice key={m.id}>{stockMessage(m)}</Notice>)}
+        </Card>
+      ) : null}
 
       <Card>
         <SectionHead title="Próximos compromissos" right={<Button small variant="ghost" title="Ver todos" onPress={() => router.navigate('/compromissos')} />} />
