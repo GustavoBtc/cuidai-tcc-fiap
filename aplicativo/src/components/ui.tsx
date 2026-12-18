@@ -325,7 +325,7 @@ export const styles = StyleSheet.create({
   buttonText: { fontWeight: '800', fontSize: 15 },
   pill: { borderRadius: radius.pill, paddingVertical: 5, paddingHorizontal: 9, alignSelf: 'flex-start' },
   pillText: { fontSize: 11, fontWeight: '800' },
-  recipientChip: { backgroundColor: colors.sage, borderRadius: radius.pill, paddingVertical: 3, paddingHorizontal: 8, alignSelf: 'flex-start' },
+  recipientChip: { backgroundColor: colors.sage, borderRadius: radius.pill, paddingVertical: 5, paddingHorizontal: 9, alignSelf: 'flex-start' },
   recipientChipText: { color: colors.green, fontSize: 11, fontWeight: '800' },
   tag: { backgroundColor: colors.sage, borderRadius: 7, paddingVertical: 5, paddingHorizontal: 8 },
   tagText: { color: colors.green, fontWeight: '800', fontSize: 12 },

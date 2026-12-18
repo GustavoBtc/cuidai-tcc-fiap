@@ -1,17 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { confirmAction } from '@/lib/confirm';
 import { deleteFiles, storeFile, type PickedFile } from '@/lib/files';
 import {
-  addDays, addDocument, addMember, DOC_CATEGORIES, defaultRecipient, findMed, findTask, finishTask, MED_UNITS, PROOF_CATEGORIES,
-  recipient, registerMedEvent, saveMedication, saveRecipient, saveTask, today, type Role, type StoredFile,
+  addDays, addDocument, addMember, DOC_CATEGORIES, defaultRecipient, findMed, current, findTask, finishTask, MED_UNITS, PROOF_CATEGORIES,
+  recipient, registerMedEvent, roleText, saveMedication, saveRecipient, saveTask, today, type Role, type StoredFile,
 } from '@/lib/logic';
 import { useStore, type Sheet } from '@/store';
 import { colors } from '@/theme';
 import { AttachmentPicker } from './domain';
-import { Button, Choice, DateTimeField, Label, Notice, SelectField, TextField } from './ui';
+import { Avatar, Button, Choice, DateTimeField, Label, Notice, SelectField, TextField } from './ui';
 
 export function SheetHost() {
   const { sheet, closeSheet } = useStore();
@@ -36,6 +37,7 @@ function SheetBody({ sheet }: { sheet: Sheet }) {
     case 'med': return <MedicationForm id={sheet.id} />;
     case 'medEvent': return <MedEventForm type={sheet.type} medicationId={sheet.medicationId} doseKey={sheet.doseKey} />;
     case 'recipient': return <RecipientForm id={sheet.id} />;
+    case 'user': return <UserSheet />;
   }
 }
 
@@ -61,6 +63,58 @@ function Frame({ title, subtitle, children, onSave, saveLabel = 'Salvar', saving
         <Button title={saving ? 'Salvando…' : saveLabel} onPress={onSave} disabled={saving} />
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+// ---------- Conta de quem está logado ----------
+function UserSheet() {
+  const { state, update, closeSheet } = useStore();
+  const insets = useSafeAreaInsets();
+  const me = current(state);
+  const stats = [
+    { label: 'Compromissos que assumi', value: state.tasks.filter(t => t.ownerId === me.id && t.status === 'accepted').length },
+    { label: 'Convites aguardando meu aceite', value: state.tasks.filter(t => t.inviteeId === me.id && t.status === 'pending').length },
+    { label: 'Doses que confirmei', value: state.medLog.filter(x => x.type === 'dose' && x.actorId === me.id).length },
+    { label: 'Atualizações que fiz', value: state.activity.filter(a => a.actorId === me.id).length },
+  ];
+  const open = (href: Href) => { closeSheet(); router.push(href); };
+  const logout = () => confirmAction('Sair da conta', 'Você vai precisar escolher quem está usando o Cuidaí para entrar de novo.', 'Sair',
+    () => { update(d => { d.signedOut = true; }); closeSheet(); });
+  const link = (icon: 'notifications-outline' | 'people-outline' | 'time-outline', label: string, hint: string, href: Href) => (
+    <Pressable key={label} onPress={() => open(href)} accessibilityRole="button" style={s.linkRow}>
+      <View style={s.linkIcon}><Ionicons name={icon} size={20} color={colors.green} /></View>
+      <View style={{ flex: 1 }}><Text style={s.linkLabel}>{label}</Text><Text style={s.linkHint}>{hint}</Text></View>
+      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+    </Pressable>
+  );
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.paper }}>
+      <View style={[s.header, { paddingTop: Platform.OS === 'ios' ? 18 : insets.top + 12, alignItems: 'center' }]}>
+        <Avatar name={me.name} size={52} />
+        <View style={{ flex: 1 }}>
+          <Text style={s.title}>{me.name}</Text>
+          <Text style={s.subtitle}>{roleText(me.role)} · conectado(a)</Text>
+        </View>
+        <Pressable onPress={closeSheet} accessibilityRole="button" accessibilityLabel="Fechar" hitSlop={12} style={s.close}>
+          <Ionicons name="close" size={22} color={colors.ink} />
+        </Pressable>
+      </View>
+      <ScrollView contentContainerStyle={[s.body, { paddingBottom: Math.max(insets.bottom, 14) + 24 }]}>
+        <View style={{ gap: 6 }}>
+          <Label>Meus dados</Label>
+          {stats.map(x => (
+            <View key={x.label} style={s.statRow}><Text style={s.statLabel}>{x.label}</Text><Text style={s.statValue}>{x.value}</Text></View>
+          ))}
+        </View>
+        <View style={{ gap: 2 }}>
+          <Label>Configurações</Label>
+          {link('notifications-outline', 'Notificações e lembretes', 'Permissão, teste e próximos avisos', '/alertas')}
+          {link('time-outline', 'Meu histórico', 'Quem fez cada atualização', '/historico')}
+          {link('people-outline', 'Família', 'Quem divide o cuidado', '/familia')}
+        </View>
+        <Button variant="warn" icon="log-out-outline" title="Sair da conta" onPress={logout} full />
+      </ScrollView>
+    </View>
   );
 }
 
@@ -287,6 +341,13 @@ function RecipientForm({ id }: { id?: string }) {
 }
 
 const s = StyleSheet.create({
+  statRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.line },
+  statLabel: { color: colors.ink, fontSize: 14 },
+  statValue: { color: colors.green, fontWeight: '800', fontSize: 18 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: colors.line },
+  linkIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' },
+  linkLabel: { fontWeight: '800', fontSize: 15, color: colors.ink },
+  linkHint: { fontSize: 12, color: colors.muted, marginTop: 1 },
   header: { flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.line },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
   subtitle: { color: colors.muted, marginTop: 4, lineHeight: 20 },

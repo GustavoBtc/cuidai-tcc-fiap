@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LoginScreen } from '@/components/auth';
 import { SheetHost } from '@/components/sheets';
 import { requestPermission } from '@/lib/notifications';
 import { StoreProvider, useStore } from '@/store';
@@ -23,7 +24,7 @@ function Toast() {
 }
 
 function Root() {
-  const { ready } = useStore();
+  const { ready, state } = useStore();
   useEffect(() => {
     if (!ready) return;
     SplashScreen.hideAsync().catch(() => undefined);
@@ -44,6 +45,7 @@ function Root() {
         <Stack.Screen name="historico" options={{ title: 'Histórico' }} />
         <Stack.Screen name="projeto" options={{ title: 'O projeto' }} />
       </Stack>
+      {state.signedOut ? <LoginScreen /> : null}
       <SheetHost />
       <Toast />
     </View>

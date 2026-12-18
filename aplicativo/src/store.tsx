@@ -13,7 +13,8 @@ export type Sheet =
   | { kind: 'outcome'; taskId: string }
   | { kind: 'med'; id?: string }
   | { kind: 'medEvent'; type: 'dose' | 'purchase'; medicationId: string; doseKey?: string }
-  | { kind: 'recipient'; id?: string };
+  | { kind: 'recipient'; id?: string }
+  | { kind: 'user' };
 
 type Ctx = {
   state: State;

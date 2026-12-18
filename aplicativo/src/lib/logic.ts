@@ -31,6 +31,8 @@ export type Activity = { id: string; title: string; detail: string; recipientId:
 export type State = {
   people: Person[]; activeUser: string; tasks: Task[]; activity: Activity[]; medications: Medication[];
   careRecipients: CareRecipient[]; activeRecipient: string; medLog: MedLog[]; libraryDocs: LibraryDoc[];
+  /** true depois de "Sair da conta": o app pede para escolher quem está usando. */
+  signedOut?: boolean;
 };
 
 export const DOC_CATEGORIES = ['Receita médica', 'Pedido de exame', 'Laudo', 'Nota fiscal ou recibo', 'Outro'];
