@@ -48,6 +48,17 @@ test('só o responsável conclui, com comprovante no repositório', () => {
   assert.ok(s.libraryDocs.find(d => d.id === t.proofDocumentId && d.taskId === 't3'));
 });
 
+test('campos obrigatórios do compromisso', () => {
+  const s = L.initial();
+  const ok = { title: 'Consulta', recipientId: 'r1', date: '2027-01-10', time: '08:00', place: 'Clínica', inviteeId: 'carla', backupId: 'marina', note: '' };
+  const bad = (patch, re) => assert.throws(() => L.saveTask(s, { ...ok, ...patch }), re);
+  bad({ title: ' ' }, /compromisso/);
+  bad({ date: '' }, /data/);
+  bad({ time: '' }, /horário/);
+  assert.doesNotThrow(() => L.saveTask(s, { ...ok, inviteeId: '', backupId: '' }));
+  assert.doesNotThrow(() => L.saveTask(s, ok));
+});
+
 test('novo compromisso valida responsável e substituto diferentes', () => {
   const s = L.initial();
   const base = { title: 'Consulta da avó', recipientId: 'r1', date: '2027-01-10', time: '08:00', place: 'Clínica', inviteeId: 'carla', backupId: 'carla', note: '' };

@@ -103,14 +103,14 @@ function TaskForm({ id }: { id?: string }) {
   return (
     <Frame title={t ? 'Editar compromisso' : 'Novo compromisso'} subtitle="Defina o combinado para que todos saibam quem fará o quê." onSave={save}>
       <Choice label="Pessoa cuidada" options={useRecipientOptions()} value={v.recipientId} onChange={set('recipientId')} />
-      <TextField label="Compromisso" value={v.title} onChangeText={set('title')} maxLength={90} placeholder="Ex.: Consulta de acompanhamento" />
+      <TextField label="Compromisso *" value={v.title} onChangeText={set('title')} maxLength={90} placeholder="Ex.: Consulta de acompanhamento" />
       <View style={s.two}>
-        <View style={{ flex: 1 }}><DateTimeField label="Data" mode="date" value={v.date} onChange={set('date')} /></View>
-        <View style={{ flex: 1 }}><DateTimeField label="Horário" mode="time" value={v.time} onChange={set('time')} /></View>
+        <View style={{ flex: 1 }}><DateTimeField label="Data *" mode="date" value={v.date} onChange={set('date')} /></View>
+        <View style={{ flex: 1 }}><DateTimeField label="Horário *" mode="time" value={v.time} onChange={set('time')} /></View>
       </View>
-      <TextField label="Local" value={v.place} onChangeText={set('place')} maxLength={100} placeholder="Ex.: Clínica do bairro" />
-      <Choice label="Convidar responsável" options={members} value={v.inviteeId} onChange={set('inviteeId')} />
-      <Choice label="Substituto sugerido" options={members} value={v.backupId} onChange={set('backupId')} />
+      <TextField label="Local *" value={v.place} onChangeText={set('place')} maxLength={100} placeholder="Ex.: Clínica do bairro" />
+      <Choice label="Convidar responsável *" options={members} value={v.inviteeId} onChange={set('inviteeId')} />
+      <Choice label="Substituto sugerido *" options={members} value={v.backupId} onChange={set('backupId')} />
       <TextField label="Observação logística" value={v.note} onChangeText={set('note')} multiline maxLength={280} placeholder="Ex.: confirmar transporte na véspera" />
     </Frame>
   );

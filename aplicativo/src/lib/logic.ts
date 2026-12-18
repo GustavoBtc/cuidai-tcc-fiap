@@ -194,8 +194,10 @@ export function replaceTask(s: State, id: string) {
 export type TaskInput = { id?: string; title: string; recipientId: string; date: string; time: string; place: string; inviteeId: string; backupId: string; note: string };
 export function saveTask(s: State, v: TaskInput) {
   if (!recipient(s, v.recipientId)) throw Error('Escolha a pessoa cuidada.');
-  if (!v.title.trim() || !v.place.trim()) throw Error('Preencha o compromisso e o local.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date) || !TIME_RE.test(v.time)) throw Error('Informe data e horário válidos.');
+  if (!v.title.trim()) throw Error('Informe o compromisso.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date)) throw Error('Informe a data.');
+  if (!TIME_RE.test(v.time)) throw Error('Informe o horário.');
+  if (!v.place.trim()) throw Error('Informe o local.');
   if (v.inviteeId && v.inviteeId === v.backupId) throw Error('Escolha pessoas diferentes para responsável e substituto.');
   let t = v.id ? findTask(s, v.id) : undefined;
   const fields = { title: v.title.trim(), recipientId: v.recipientId, date: v.date, time: v.time, place: v.place.trim(), inviteeId: v.inviteeId, backupId: v.backupId, note: v.note.trim() };
