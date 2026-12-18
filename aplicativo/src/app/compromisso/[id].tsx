@@ -7,7 +7,7 @@ import { openDoc } from '@/components/domain';
 import { Button, Card, DetailField, Empty, P, RecipientChip, Row, Screen, SectionHead, StatusBadge } from '@/components/ui';
 import { shareText, deleteFiles } from '@/lib/files';
 import {
-  acceptTask, declineTask, displayDate, findTask, personName, recipientName, removeTaskDoc, replaceTask,
+  acceptTask, declineTask, displayDate, ownTask, personName, recipientName, removeTaskDoc, replaceTask,
   statusText, taskIcs, taskPermissions, taskSummary, toggleTaskDoc,
 } from '@/lib/logic';
 import { useStore } from '@/store';
@@ -16,7 +16,7 @@ import { colors } from '@/theme';
 export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { state, update, openSheet, toast } = useStore();
-  const t = findTask(state, id);
+  const t = ownTask(state, id);
 
   if (!t) return <Screen><Empty>Compromisso não encontrado. Ele pode ter sido removido ao reiniciar a demonstração.</Empty></Screen>;
 

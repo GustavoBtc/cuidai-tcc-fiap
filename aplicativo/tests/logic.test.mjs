@@ -202,3 +202,25 @@ test('trocar de usuário zera o filtro; familiar novo só recebe acesso que quem
   L.switchUser(s, 'carla');
   assert.equal(L.canSee(s, p.id), false);
 });
+
+test('documentos, doses registradas e alertas da pessoa cuidada são comuns a quem tem acesso', () => {
+  const s = L.initial();
+  L.switchUser(s, 'paulo');
+  const med = L.saveMedication(s, { name: 'Remédio C', recipientId: 'r1', prescribedOn: L.today(), endsOn: '', stock: '2', unit: 'comprimido(s)', doseQuantity: '1', times: ['08:00', '20:00'], note: '' }, file);
+  L.registerMedEvent(s, { type: 'dose', medicationId: med.id, doseKey: L.dosesOn(s).find(d => d.med.id === med.id).key, note: '' });
+  const seen = id => {
+    L.switchUser(s, id);
+    return {
+      docs: s.libraryDocs.filter(d => L.shown(s, d.recipientId)).length,
+      logs: s.medLog.filter(x => L.shown(s, x.recipientId)).length,
+      low: L.lowStockMeds(s).map(m => m.id),
+      reminders: L.upcomingReminders(s, new Date(), 7).length > 0,
+    };
+  };
+  const carla = seen('carla'), marina = seen('marina');
+  assert.deepEqual(carla, seen('paulo'));
+  assert.equal(carla.docs, 1); assert.equal(carla.logs, 1); assert.ok(carla.low.includes(med.id));
+  assert.deepEqual({ docs: marina.docs, logs: marina.logs, low: marina.low.includes(med.id) }, { docs: 0, logs: 0, low: false });
+  L.switchUser(s, 'marina');
+  assert.equal(L.ownTask(s, 't1'), undefined);
+});
