@@ -5,7 +5,7 @@ import {
   Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
-import { displayDate, isoDate, parseDate, type TaskStatus } from '@/lib/logic';
+import { displayDate, isoDate, parseDate, visibleRecipients, type TaskStatus } from '@/lib/logic';
 import { useStore } from '@/store';
 import { colors, radius, shadow } from '@/theme';
 
@@ -151,7 +151,7 @@ export function DetailField({ label, value }: { label: string; value: string }) 
 // ---------- Filtro de pessoa cuidada ----------
 export function CareBar() {
   const { state, update } = useStore();
-  const options = [{ value: 'all', label: 'Todas' }, ...state.careRecipients.map(p => ({ value: p.id, label: p.name }))];
+  const options = [{ value: 'all', label: 'Todas' }, ...visibleRecipients(state).map(p => ({ value: p.id, label: p.name }))];
   return (
     <View style={styles.careBar}>
       <Text style={styles.careLabel}>Pessoa cuidada</Text>

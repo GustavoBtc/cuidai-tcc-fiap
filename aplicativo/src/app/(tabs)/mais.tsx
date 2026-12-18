@@ -3,7 +3,7 @@ import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { confirmAction } from '@/lib/confirm';
 import { Button, Card, Choice, Logo, P, Screen, SectionHead, type IconName } from '@/components/ui';
-import { current, roleText } from '@/lib/logic';
+import { current, roleText, switchUser } from '@/lib/logic';
 import { useStore } from '@/store';
 import { colors, radius } from '@/theme';
 
@@ -41,7 +41,7 @@ export default function More() {
         <Choice
           options={state.people.map(p => ({ value: p.id, label: p.name }))}
           value={state.activeUser}
-          onChange={id => { update(s => { s.activeUser = id; }); toast('Você está visualizando como ' + (state.people.find(p => p.id === id)?.name || '') + '.'); }}
+          onChange={id => { update(s => switchUser(s, id)); toast('Você está visualizando como ' + (state.people.find(p => p.id === id)?.name || '') + '.'); }}
         />
       </Card>
 

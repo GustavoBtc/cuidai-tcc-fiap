@@ -6,7 +6,7 @@ import { colors } from '@/theme';
 
 export default function Activity() {
   const { state } = useStore();
-  const rows = state.activity.filter(a => !a.recipientId || shown(state, a.recipientId));
+  const rows = state.activity.filter(a => a.recipientId ? shown(state, a.recipientId) : a.actorId === state.activeUser);
   return (
     <Screen careBar>
       <Heading title="Histórico" subtitle="Veja os registros e quem fez cada atualização nesta demonstração." />

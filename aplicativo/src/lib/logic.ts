@@ -4,7 +4,8 @@
 export type Role = 'coordinator' | 'collaborator' | 'caregiver';
 export type TaskStatus = 'pending' | 'unassigned' | 'accepted' | 'done';
 
-export type Person = { id: string; name: string; role: Role };
+/** `recipientIds`: pessoas cuidadas que esta pessoa pode ver. É a base de todas as telas. */
+export type Person = { id: string; name: string; role: Role; recipientIds: string[] };
 export type CareRecipient = { id: string; name: string; relation: string; note: string };
 export type StoredFile = { fileName: string; fileUri: string; mimeType: string };
 export type TaskDoc = { id: string; name: string; checked: boolean; libraryDocId?: string } & Partial<StoredFile>;
@@ -62,10 +63,11 @@ export function initial(): State {
   const now = new Date().toISOString();
   return {
     people: [
-      { id: 'marta', name: 'Marta', role: 'coordinator' },
-      { id: 'paulo', name: 'Paulo', role: 'collaborator' },
-      { id: 'carla', name: 'Carla', role: 'collaborator' },
-      { id: 'marina', name: 'Marina', role: 'collaborator' },
+      // Marta, Paulo e Carla cuidam de Dona Lúcia (r1); Marta e Marina cuidam do Sr. João (r2).
+      { id: 'marta', name: 'Marta', role: 'coordinator', recipientIds: ['r1', 'r2'] },
+      { id: 'paulo', name: 'Paulo', role: 'collaborator', recipientIds: ['r1'] },
+      { id: 'carla', name: 'Carla', role: 'collaborator', recipientIds: ['r1'] },
+      { id: 'marina', name: 'Marina', role: 'collaborator', recipientIds: ['r2'] },
     ],
     activeUser: 'marta',
     tasks: [
@@ -95,10 +97,13 @@ export function migrate(raw: unknown): State {
   const s = raw as Partial<State> | null;
   if (!s || !Array.isArray(s.people) || !Array.isArray(s.tasks) || !Array.isArray(s.activity)) return initial();
   const base = initial();
+  const careRecipients = s.careRecipients ?? base.careRecipients;
+  // Dados salvos antes desta regra: quem já existia mantém o acesso do exemplo; quem foi adicionado depois vê todas.
+  const people = s.people.map(p => ({ ...p, recipientIds: p.recipientIds ?? base.people.find(b => b.id === p.id)?.recipientIds ?? careRecipients.map(r => r.id) }));
   return {
-    ...base, ...s,
+    ...base, ...s, people,
     medications: s.medications ?? [], medLog: s.medLog ?? [], libraryDocs: s.libraryDocs ?? [],
-    careRecipients: s.careRecipients ?? base.careRecipients, activeRecipient: s.activeRecipient ?? 'all',
+    careRecipients, activeRecipient: s.activeRecipient ?? 'all',
   } as State;
 }
 
@@ -108,8 +113,24 @@ export const personName = (s: State, id: string) => person(s, id)?.name || 'Não
 export const current = (s: State) => person(s, s.activeUser) || s.people[0];
 export const recipient = (s: State, id: string) => s.careRecipients.find(p => p.id === id);
 export const recipientName = (s: State, id: string) => recipient(s, id)?.name || 'Pessoa cuidada';
-export const shown = (s: State, id: string) => s.activeRecipient === 'all' || id === s.activeRecipient;
-export const defaultRecipient = (s: State) => (s.activeRecipient === 'all' ? s.careRecipients[0]?.id : s.activeRecipient) || '';
+
+// ---------- Quem pode ver o quê ----------
+/** Quem está logado só enxerga as pessoas cuidadas listadas em `recipientIds`. */
+export const canSee = (s: State, recipientId: string) =>
+  !!recipientId && !!recipient(s, recipientId) && !!current(s)?.recipientIds.includes(recipientId);
+export const visibleRecipients = (s: State) => s.careRecipients.filter(r => canSee(s, r.id));
+/** Vale para tudo que aparece nas telas: acesso de quem está logado + filtro "Pessoa cuidada" escolhido. */
+export const shown = (s: State, id: string) => canSee(s, id) && (s.activeRecipient === 'all' || id === s.activeRecipient);
+export const defaultRecipient = (s: State) => {
+  const list = visibleRecipients(s);
+  return (list.find(r => r.id === s.activeRecipient) || list[0])?.id || '';
+};
+export const hasAccess = (p: Person, recipientId: string) => p.recipientIds.includes(recipientId);
+/** Familiares que dividem ao menos uma pessoa cuidada com quem está logado (inclui a própria pessoa). */
+export const sharedPeople = (s: State) => {
+  const me = current(s);
+  return s.people.filter(p => p.id === me.id || p.recipientIds.some(r => me.recipientIds.includes(r) && recipient(s, r)));
+};
 export const findTask = (s: State, id: string) => s.tasks.find(t => t.id === id);
 export const findMed = (s: State, id: string) => s.medications.find(m => m.id === id);
 export const statusText = (t: Task) =>
@@ -127,7 +148,7 @@ export const doseKey = (m: Medication, date: string, time: string) => `${m.id}|$
 export type Dose = { med: Medication; time: string; key: string; date: string; done: boolean };
 export function dosesOn(s: State, date = today(), all = false): Dose[] {
   return s.medications
-    .filter(m => all || shown(s, m.recipientId))
+    .filter(m => canSee(s, m.recipientId) && (all || shown(s, m.recipientId)))
     .flatMap(m => (m.times || [])
       .filter(() => m.prescribedOn <= date && (!m.endsOn || m.endsOn >= date))
       .map(time => {
@@ -137,12 +158,19 @@ export function dosesOn(s: State, date = today(), all = false): Dose[] {
     .sort((a, b) => a.time.localeCompare(b.time));
 }
 
-export const taskPermissions = (s: State, t: Task) => ({
-  accept: (t.status === 'pending' && t.inviteeId === s.activeUser) || t.status === 'unassigned',
-  decline: t.status === 'pending' && t.inviteeId === s.activeUser,
-  replace: t.status === 'accepted' && t.ownerId === s.activeUser,
-  finish: t.status === 'accepted' && t.ownerId === s.activeUser,
-});
+export const taskPermissions = (s: State, t: Task) => {
+  const ok = canSee(s, t.recipientId);
+  return {
+    accept: ok && ((t.status === 'pending' && t.inviteeId === s.activeUser) || t.status === 'unassigned'),
+    decline: ok && t.status === 'pending' && t.inviteeId === s.activeUser,
+    replace: ok && t.status === 'accepted' && t.ownerId === s.activeUser,
+    finish: ok && t.status === 'accepted' && t.ownerId === s.activeUser,
+  };
+};
+const NO_ACCESS = 'Você não tem acesso a essa pessoa cuidada.';
+/** Compromisso ou medicamento só existem para quem tem acesso à pessoa cuidada. */
+export const ownTask = (s: State, id: string) => { const t = findTask(s, id); return t && canSee(s, t.recipientId) ? t : undefined; };
+export const ownMed = (s: State, id: string) => { const m = findMed(s, id); return m && canSee(s, m.recipientId) ? m : undefined; };
 
 /** Avisa quando o saldo cobre no máximo este número de dias de doses. */
 export const STOCK_ALERT_DAYS = 3;
@@ -169,7 +197,7 @@ export function log(s: State, title: string, detail: string, recipientId = '') {
 }
 
 export function acceptTask(s: State, id: string) {
-  const t = findTask(s, id); if (!t) throw Error('Compromisso não encontrado.');
+  const t = ownTask(s, id); if (!t) throw Error('Compromisso não encontrado.');
   if (!taskPermissions(s, t).accept) throw Error('Este compromisso não está disponível para você assumir.');
   t.ownerId = s.activeUser; t.inviteeId = s.activeUser; t.status = 'accepted';
   log(s, current(s).name + ' assumiu um compromisso', t.title, t.recipientId);
@@ -177,7 +205,7 @@ export function acceptTask(s: State, id: string) {
 }
 
 export function declineTask(s: State, id: string) {
-  const t = findTask(s, id); if (!t || !taskPermissions(s, t).decline) throw Error('Ação indisponível.');
+  const t = ownTask(s, id); if (!t || !taskPermissions(s, t).decline) throw Error('Ação indisponível.');
   t.ownerId = ''; t.inviteeId = t.backupId && t.backupId !== s.activeUser ? t.backupId : '';
   t.status = t.inviteeId ? 'pending' : 'unassigned';
   log(s, current(s).name + ' não poderá ir', t.title + (t.inviteeId ? ' · convite para ' + personName(s, t.inviteeId) : ' · sem substituto'), t.recipientId);
@@ -185,7 +213,7 @@ export function declineTask(s: State, id: string) {
 }
 
 export function replaceTask(s: State, id: string) {
-  const t = findTask(s, id); if (!t || !taskPermissions(s, t).replace) throw Error('Ação indisponível.');
+  const t = ownTask(s, id); if (!t || !taskPermissions(s, t).replace) throw Error('Ação indisponível.');
   const previous = t.ownerId; t.ownerId = '';
   t.inviteeId = t.backupId && t.backupId !== previous ? t.backupId : '';
   t.status = t.inviteeId ? 'pending' : 'unassigned';
@@ -196,12 +224,18 @@ export function replaceTask(s: State, id: string) {
 export type TaskInput = { id?: string; title: string; recipientId: string; date: string; time: string; place: string; inviteeId: string; backupId: string; note: string };
 export function saveTask(s: State, v: TaskInput) {
   if (!recipient(s, v.recipientId)) throw Error('Escolha a pessoa cuidada.');
+  if (!canSee(s, v.recipientId)) throw Error(NO_ACCESS);
   if (!v.title.trim()) throw Error('Informe o compromisso.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date)) throw Error('Informe a data.');
   if (!TIME_RE.test(v.time)) throw Error('Informe o horário.');
   if (!v.place.trim()) throw Error('Informe o local.');
   if (v.inviteeId && v.inviteeId === v.backupId) throw Error('Escolha pessoas diferentes para responsável e substituto.');
-  let t = v.id ? findTask(s, v.id) : undefined;
+  for (const [id, label] of [[v.inviteeId, 'O responsável convidado'], [v.backupId, 'O substituto']] as const) {
+    const p = id ? person(s, id) : undefined;
+    if (id && (!p || !hasAccess(p, v.recipientId))) throw Error(label + ' não tem acesso a ' + recipientName(s, v.recipientId) + '.');
+  }
+  let t = v.id ? ownTask(s, v.id) : undefined;
+  if (v.id && !t) throw Error('Compromisso não encontrado.');
   const fields = { title: v.title.trim(), recipientId: v.recipientId, date: v.date, time: v.time, place: v.place.trim(), inviteeId: v.inviteeId, backupId: v.backupId, note: v.note.trim() };
   if (t) {
     const previous = t.inviteeId; Object.assign(t, fields);
@@ -225,14 +259,14 @@ export function newLibraryDoc(s: State, name: string, category: string, file: St
 }
 
 export function finishTask(s: State, id: string, outcome: string, proof?: { file: StoredFile; category: string }) {
-  const t = findTask(s, id); if (!t || !taskPermissions(s, t).finish) throw Error('Somente a pessoa responsável pode concluir.');
+  const t = ownTask(s, id); if (!t || !taskPermissions(s, t).finish) throw Error('Somente a pessoa responsável pode concluir.');
   if (proof) t.proofDocumentId = newLibraryDoc(s, 'Comprovante · ' + t.title, proof.category, proof.file, t.id).id;
   t.status = 'done'; t.outcome = outcome.trim();
   log(s, 'Compromisso concluído', t.title, t.recipientId);
 }
 
 export function toggleTaskDoc(s: State, taskId: string, docId: string) {
-  const t = findTask(s, taskId), d = t?.documents.find(x => x.id === docId);
+  const t = ownTask(s, taskId), d = t?.documents.find(x => x.id === docId);
   if (!t || !d || t.status === 'done') return;
   d.checked = !d.checked;
   log(s, d.checked ? 'Documento preparado' : 'Documento marcado como pendente', d.name + ' · ' + t.title, t.recipientId);
@@ -240,7 +274,7 @@ export function toggleTaskDoc(s: State, taskId: string, docId: string) {
 
 /** Remove um item de compromisso. Devolve URIs de arquivos que podem ser apagados. */
 export function removeTaskDoc(s: State, taskId: string, docId: string): string[] {
-  const t = findTask(s, taskId), item = t?.documents.find(d => d.id === docId);
+  const t = ownTask(s, taskId), item = t?.documents.find(d => d.id === docId);
   if (!t || !item) return [];
   const uris: string[] = [];
   if (item.libraryDocId) {
@@ -253,7 +287,7 @@ export function removeTaskDoc(s: State, taskId: string, docId: string): string[]
 }
 
 export function removeLibraryDoc(s: State, id: string): string[] {
-  const d = s.libraryDocs.find(x => x.id === id); if (!d) return [];
+  const d = s.libraryDocs.find(x => x.id === id); if (!d || !canSee(s, d.recipientId)) return [];
   s.libraryDocs = s.libraryDocs.filter(x => x.id !== id);
   for (const t of s.tasks) { t.documents = t.documents.filter(x => x.libraryDocId !== id); if (t.proofDocumentId === id) t.proofDocumentId = ''; }
   for (const x of s.medLog) if (x.documentId === id) x.documentId = '';
@@ -264,7 +298,8 @@ export function removeLibraryDoc(s: State, id: string): string[] {
 
 export function addDocument(s: State, v: { name: string; category: string; recipientId: string; taskId?: string; medicationId?: string; file: StoredFile }) {
   if (!v.name.trim()) throw Error('Dê um nome ao documento.');
-  const t = v.taskId ? findTask(s, v.taskId) : undefined, m = v.medicationId ? findMed(s, v.medicationId) : undefined;
+  const t = v.taskId ? ownTask(s, v.taskId) : undefined, m = v.medicationId ? ownMed(s, v.medicationId) : undefined;
+  if (!canSee(s, t?.recipientId || m?.recipientId || v.recipientId)) throw Error(NO_ACCESS);
   const d = newLibraryDoc(s, v.name.trim(), v.category, v.file, t?.id || '', m?.id || '', t?.recipientId || m?.recipientId || v.recipientId);
   if (t) t.documents.push({ id: uid(), name: d.name, checked: false, libraryDocId: d.id, ...v.file });
   if (m && v.category === 'Receita médica') m.prescriptionDocumentId = d.id;
@@ -279,6 +314,7 @@ export function saveMedication(s: State, v: MedInput, prescription?: StoredFile)
   const times = [...new Set(v.times.map(x => x.trim()).filter(Boolean))].sort();
   if (!v.name.trim()) throw Error('Informe o nome do medicamento.');
   if (!recipient(s, v.recipientId)) throw Error('Escolha a pessoa cuidada.');
+  if (!canSee(s, v.recipientId)) throw Error(NO_ACCESS);
   if (!v.prescribedOn) throw Error('Informe a data da prescrição.');
   if (v.endsOn && v.endsOn < v.prescribedOn) throw Error('O fim da prescrição deve ser após o início.');
   if (!v.unit.trim()) throw Error('Escolha a unidade.');
@@ -290,7 +326,8 @@ export function saveMedication(s: State, v: MedInput, prescription?: StoredFile)
   if (!times.length) throw Error('Adicione pelo menos um horário no dia.');
   if (times.some(x => !TIME_RE.test(x))) throw Error('Use horários no formato 08:00.');
   const data = { name: v.name.trim(), recipientId: v.recipientId, prescribedOn: v.prescribedOn, endsOn: v.endsOn, stock, unit: v.unit.trim(), doseQuantity, times, note: v.note.trim() };
-  let m = v.id ? findMed(s, v.id) : undefined;
+  let m = v.id ? ownMed(s, v.id) : undefined;
+  if (v.id && !m) throw Error('Medicamento não encontrado.');
   if (m) {
     Object.assign(m, data);
     for (const x of s.medLog.filter(x => x.medicationId === m!.id)) x.recipientId = m.recipientId;
@@ -307,7 +344,7 @@ export function saveMedication(s: State, v: MedInput, prescription?: StoredFile)
 }
 
 export function registerMedEvent(s: State, v: { type: 'dose' | 'purchase'; medicationId: string; doseKey?: string; quantity?: string; note: string; proof?: StoredFile }) {
-  const m = findMed(s, v.medicationId); if (!m) throw Error('Medicamento não encontrado.');
+  const m = ownMed(s, v.medicationId); if (!m) throw Error('Medicamento não encontrado.');
   const key = v.doseKey || '';
   if (v.type === 'dose' && (!key.startsWith(m.id + '|' + today() + '|') || s.medLog.some(x => x.type === 'dose' && x.doseKey === key)))
     throw Error('Esta dose já foi registrada ou não é de hoje.');
@@ -326,16 +363,26 @@ export function registerMedEvent(s: State, v: { type: 'dose' | 'purchase'; medic
 export function saveRecipient(s: State, v: { id?: string; name: string; relation: string; note: string }) {
   const name = v.name.trim(), relation = v.relation.trim();
   if (!name || !relation) throw Error('Preencha nome e relação com a família.');
+  if (v.id && !canSee(s, v.id)) throw Error(NO_ACCESS);
   let p = v.id ? recipient(s, v.id) : undefined;
   if (p) { Object.assign(p, { name, relation, note: v.note.trim() }); log(s, 'Pessoa cuidada atualizada', name, p.id); }
-  else { p = { id: uid(), name, relation, note: v.note.trim() }; s.careRecipients.push(p); s.activeRecipient = p.id; log(s, 'Pessoa cuidada adicionada', name, p.id); }
+  else { p = { id: uid(), name, relation, note: v.note.trim() }; s.careRecipients.push(p); current(s).recipientIds.push(p.id); s.activeRecipient = p.id; log(s, 'Pessoa cuidada adicionada', name, p.id); }
   return p;
 }
 
-export function addMember(s: State, v: { name: string; role: Role }) {
+/** Troca quem está usando o app e volta o filtro para "Todas" (o filtro antigo pode ser de uma pessoa que o novo usuário não vê). */
+export function switchUser(s: State, id: string) {
+  if (!person(s, id)) throw Error('Pessoa não encontrada.');
+  s.activeUser = id; s.activeRecipient = 'all'; s.signedOut = false;
+}
+
+/** Só dá acesso a pessoas cuidadas que quem cadastra também enxerga. */
+export function addMember(s: State, v: { name: string; role: Role; recipientIds: string[] }) {
   const n = v.name.trim(); if (!n) throw Error('Informe o nome.');
   if (s.people.some(p => p.name.toLocaleLowerCase('pt-BR') === n.toLocaleLowerCase('pt-BR'))) throw Error('Essa pessoa já está na família.');
-  s.people.push({ id: uid(), name: n, role: v.role }); log(s, 'Pessoa adicionada à família', n);
+  if (!v.recipientIds.length) throw Error('Escolha pelo menos uma pessoa cuidada para esse familiar acompanhar.');
+  if (v.recipientIds.some(r => !canSee(s, r))) throw Error(NO_ACCESS);
+  s.people.push({ id: uid(), name: n, role: v.role, recipientIds: [...v.recipientIds] }); log(s, 'Pessoa adicionada à família', n);
   return n + ' foi adicionado(a).';
 }
 
@@ -377,13 +424,13 @@ export function upcomingReminders(s: State, now = new Date(), days = 7, limit = 
       list.push({ id: 'dose|' + d.key, date: toDateTime(date, d.time), title: 'Hora do medicamento', body: `${recipientName(s, d.med.recipientId)} · ${d.med.name} · ${d.med.doseQuantity} ${d.med.unit} às ${d.time}` });
     }
   }
-  for (const m of s.medications.filter(m => prescriptionActive(m) && isLowStock(m))) {
+  for (const m of s.medications.filter(m => canSee(s, m.recipientId) && prescriptionActive(m) && isLowStock(m))) {
     for (let n = 0; n < days; n++) {
       list.push({ id: `stock|${m.id}|${n}`, date: toDateTime(addDays(n, now), '09:00'), title: stockStatus(m) === 'out' ? 'Medicamento acabou' : 'Medicamento acabando', body: `${recipientName(s, m.recipientId)} · ${stockMessage(m)}` });
     }
   }
   for (const t of s.tasks) {
-    if (t.status === 'done') continue;
+    if (t.status === 'done' || !canSee(s, t.recipientId)) continue;
     const at = toDateTime(t.date, t.time);
     const who = t.ownerId ? personName(s, t.ownerId) : 'sem responsável';
     list.push({ id: 'task-day|' + t.id, date: new Date(at.getTime() - 24 * 3600000), title: 'Compromisso amanhã', body: `${recipientName(s, t.recipientId)} · ${t.title} às ${t.time} (${who})` });

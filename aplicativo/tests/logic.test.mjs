@@ -50,7 +50,7 @@ test('só o responsável conclui, com comprovante no repositório', () => {
 
 test('campos obrigatórios do compromisso', () => {
   const s = L.initial();
-  const ok = { title: 'Consulta', recipientId: 'r1', date: '2027-01-10', time: '08:00', place: 'Clínica', inviteeId: 'carla', backupId: 'marina', note: '' };
+  const ok = { title: 'Consulta', recipientId: 'r1', date: '2027-01-10', time: '08:00', place: 'Clínica', inviteeId: 'carla', backupId: 'paulo', note: '' };
   const bad = (patch, re) => assert.throws(() => L.saveTask(s, { ...ok, ...patch }), re);
   bad({ title: ' ' }, /compromisso/);
   bad({ date: '' }, /data/);
@@ -63,7 +63,7 @@ test('novo compromisso valida responsável e substituto diferentes', () => {
   const s = L.initial();
   const base = { title: 'Consulta da avó', recipientId: 'r1', date: '2027-01-10', time: '08:00', place: 'Clínica', inviteeId: 'carla', backupId: 'carla', note: '' };
   assert.throws(() => L.saveTask(s, base), /diferentes/);
-  const t = L.saveTask(s, { ...base, backupId: 'marina' });
+  const t = L.saveTask(s, { ...base, backupId: 'paulo' });
   assert.equal(t.status, 'pending');
   assert.equal(s.activity[0].title, 'Compromisso criado');
 });
@@ -132,7 +132,7 @@ test('nova pessoa cuidada vira o filtro ativo; familiar repetido é recusado', (
   const s = L.initial();
   const p = L.saveRecipient(s, { name: 'Dona Ana', relation: 'Avó', note: '' });
   assert.equal(s.activeRecipient, p.id);
-  assert.throws(() => L.addMember(s, { name: 'marta', role: 'collaborator' }), /já está/);
+  assert.throws(() => L.addMember(s, { name: 'marta', role: 'collaborator', recipientIds: ['r1'] }), /já está/);
 });
 
 test('remover documento limpa vínculos', () => {
@@ -158,4 +158,47 @@ test('arquivo .ics é gerado para compromisso e doses', () => {
   const s = L.initial();
   assert.match(L.taskIcs(s, L.findTask(s, 't1')), /BEGIN:VEVENT[\s\S]*SUMMARY:Consulta de acompanhamento/);
   assert.match(L.medicationIcs(s), /Lembrete: Dona Lúcia · Medicamento fictício A/);
+});
+
+test('familiares da mesma pessoa cuidada veem os mesmos compromissos e remédios; os demais não', () => {
+  const s = L.initial();
+  const view = id => { L.switchUser(s, id); return { tasks: L.orderedTasks(s).map(t => t.id).sort(), meds: L.dosesOn(s).map(d => d.med.id).sort() }; };
+  const paulo = view('paulo'), carla = view('carla');
+  assert.deepEqual(paulo, carla);
+  assert.deepEqual(paulo.tasks, ['t1', 't2']);
+  assert.deepEqual(paulo.meds, ['m1', 'm1']);
+  assert.deepEqual(view('marina').tasks, ['t3']);
+  assert.equal(view('marta').tasks.length, 3);
+});
+
+test('quem não tem acesso não vê, não age e não convida', () => {
+  const s = L.initial();
+  L.switchUser(s, 'paulo');
+  assert.deepEqual(L.visibleRecipients(s).map(r => r.id), ['r1']);
+  assert.equal(L.shown(s, 'r2'), false);
+  assert.equal(L.lowStockMeds(s).some(m => m.recipientId === 'r2'), false);
+  assert.ok(L.upcomingReminders(s, new Date(), 7).every(r => !/Sr\. João/.test(r.body)));
+  assert.throws(() => L.acceptTask(s, 't3'), /Compromisso não/);
+  assert.throws(() => L.registerMedEvent(s, { type: 'purchase', medicationId: 'm2', quantity: '5', note: '' }), /não encontrado/);
+  assert.throws(() => L.saveTask(s, { title: 'X', recipientId: 'r2', date: L.addDays(1), time: '10:00', place: 'Casa', inviteeId: '', backupId: '', note: '' }), /não tem acesso/);
+  // Marina não tem acesso a r1: não pode ser convidada para um compromisso da Dona Lúcia.
+  assert.throws(() => L.saveTask(s, { title: 'X', recipientId: 'r1', date: L.addDays(1), time: '10:00', place: 'Casa', inviteeId: 'marina', backupId: '', note: '' }), /não tem acesso/);
+  assert.deepEqual(L.sharedPeople(s).map(p => p.id).sort(), ['carla', 'marta', 'paulo']);
+  assert.ok(L.visibleRecipients(s).every(r => L.canSee(s, r.id)));
+});
+
+test('trocar de usuário zera o filtro; familiar novo só recebe acesso que quem cadastra tem', () => {
+  const s = L.initial();
+  s.activeRecipient = 'r2';
+  L.switchUser(s, 'paulo');
+  assert.equal(s.activeRecipient, 'all');
+  assert.equal(L.orderedTasks(s).length, 2);
+  assert.throws(() => L.addMember(s, { name: 'Rita', role: 'collaborator', recipientIds: ['r2'] }), /não tem acesso/);
+  assert.throws(() => L.addMember(s, { name: 'Rita', role: 'collaborator', recipientIds: [] }), /pelo menos uma/);
+  L.addMember(s, { name: 'Rita', role: 'collaborator', recipientIds: ['r1'] });
+  assert.deepEqual(s.people.at(-1).recipientIds, ['r1']);
+  const p = L.saveRecipient(s, { name: 'Dona Ana', relation: 'Avó', note: '' });
+  assert.ok(L.canSee(s, p.id));
+  L.switchUser(s, 'carla');
+  assert.equal(L.canSee(s, p.id), false);
 });

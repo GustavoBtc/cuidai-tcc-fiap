@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { current, roleText } from '@/lib/logic';
+import { current, roleText, switchUser } from '@/lib/logic';
 import { useStore } from '@/store';
 import { colors, radius } from '@/theme';
 import { Avatar, Logo } from './ui';
@@ -23,7 +23,7 @@ export function LoginScreen() {
   const insets = useSafeAreaInsets();
   const enter = (id: string) => {
     const name = state.people.find(p => p.id === id)?.name || '';
-    update(d => { d.activeUser = id; d.signedOut = false; });
+    update(d => switchUser(d, id));
     toast(`Bem-vindo(a), ${name}.`);
   };
   return (

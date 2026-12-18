@@ -8,6 +8,7 @@ import { deleteFiles, storeFile, type PickedFile } from '@/lib/files';
 import {
   addDays, addDocument, addMember, DOC_CATEGORIES, defaultRecipient, findMed, current, findTask, finishTask, MED_UNITS, PROOF_CATEGORIES,
   recipient, registerMedEvent, roleText, saveMedication, saveRecipient, saveTask, today, type Role, type StoredFile,
+  visibleRecipients,
 } from '@/lib/logic';
 import { useStore, type Sheet } from '@/store';
 import { colors } from '@/theme';
@@ -132,11 +133,12 @@ function useStoring() {
 
 const useRecipientOptions = () => {
   const { state } = useStore();
-  return state.careRecipients.map(p => ({ value: p.id, label: `${p.name} · ${p.relation}` }));
+  return visibleRecipients(state).map(p => ({ value: p.id, label: `${p.name} · ${p.relation}` }));
 };
-const useMemberOptions = () => {
+/** Só quem tem acesso à pessoa cuidada do compromisso pode ser convidado. */
+const useMemberOptions = (recipientId: string) => {
   const { state } = useStore();
-  return [{ value: '', label: 'Ninguém por enquanto' }, ...state.people.map(p => ({ value: p.id, label: p.name }))];
+  return [{ value: '', label: 'Ninguém por enquanto' }, ...state.people.filter(p => p.recipientIds.includes(recipientId)).map(p => ({ value: p.id, label: p.name }))];
 };
 
 // ---------- Compromisso ----------
@@ -148,7 +150,7 @@ function TaskForm({ id }: { id?: string }) {
     place: t?.place || '', inviteeId: t?.inviteeId || '', backupId: t?.backupId || '', note: t?.note || '',
   });
   const set = (k: keyof typeof v) => (x: string) => setV(o => ({ ...o, [k]: x }));
-  const members = useMemberOptions();
+  const members = useMemberOptions(v.recipientId);
   const save = () => {
     let savedId = '';
     const ok = update(s => { savedId = saveTask(s, { id, ...v }).id; return 'Compromisso salvo.'; });
@@ -156,7 +158,7 @@ function TaskForm({ id }: { id?: string }) {
   };
   return (
     <Frame title={t ? 'Editar compromisso' : 'Novo compromisso'} subtitle="Defina o combinado para que todos saibam quem fará o quê." onSave={save}>
-      <Choice label="Pessoa cuidada" options={useRecipientOptions()} value={v.recipientId} onChange={set('recipientId')} />
+      <Choice label="Pessoa cuidada" options={useRecipientOptions()} value={v.recipientId} onChange={x => setV(o => ({ ...o, recipientId: x, inviteeId: '', backupId: '' }))} />
       <TextField label="Compromisso *" value={v.title} onChangeText={set('title')} maxLength={90} placeholder="Ex.: Consulta de acompanhamento" />
       <View style={s.two}>
         <View style={{ flex: 1 }}><DateTimeField label="Data *" mode="date" value={v.date} onChange={set('date')} /></View>
@@ -172,14 +174,30 @@ function TaskForm({ id }: { id?: string }) {
 
 // ---------- Familiar ----------
 function MemberForm() {
-  const { update, closeSheet } = useStore();
+  const { state, update, closeSheet } = useStore();
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('collaborator');
-  const save = () => { if (update(s => addMember(s, { name, role }))) closeSheet(); };
+  const [recipientIds, setRecipientIds] = useState<string[]>(() => { const d = defaultRecipient(state); return d ? [d] : []; });
+  const toggle = (id: string) => setRecipientIds(l => (l.includes(id) ? l.filter(x => x !== id) : [...l, id]));
+  const save = () => { if (update(s => addMember(s, { name, role, recipientIds }))) closeSheet(); };
   return (
     <Frame title="Adicionar familiar" subtitle="O novo integrante poderá ser escolhido para compromissos nesta demonstração." onSave={save}>
       <TextField label="Nome" value={name} onChangeText={setName} maxLength={50} placeholder="Nome do familiar" />
       <Choice<Role> label="Papel" value={role} onChange={setRole} options={[{ value: 'collaborator', label: 'Familiar' }, { value: 'caregiver', label: 'Cuidador autorizado' }]} />
+      <View style={{ gap: 6 }}>
+        <Label>Pode acompanhar *</Label>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+          {visibleRecipients(state).map(r => {
+            const on = recipientIds.includes(r.id);
+            return (
+              <Pressable key={r.id} onPress={() => toggle(r.id)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+                style={[s.chip, on && s.chipOn]}>
+                <Text style={[s.chipText, on && { color: '#fff' }]}>{on ? '✓ ' : ''}{r.name}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
     </Frame>
   );
 }
@@ -341,6 +359,9 @@ function RecipientForm({ id }: { id?: string }) {
 }
 
 const s = StyleSheet.create({
+  chip: { borderWidth: 1, borderColor: colors.line, backgroundColor: '#fff', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 13 },
+  chipOn: { backgroundColor: colors.green, borderColor: colors.green },
+  chipText: { color: colors.green, fontWeight: '700' },
   statRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.line },
   statLabel: { color: colors.ink, fontSize: 14 },
   statValue: { color: colors.green, fontWeight: '800', fontSize: 18 },
