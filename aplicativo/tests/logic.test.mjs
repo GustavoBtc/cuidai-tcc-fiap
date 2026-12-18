@@ -257,3 +257,21 @@ test('horário digitado só vale com 4 números', () => {
   assert.equal(L.isCompleteTime('08:60'), false);
   assert.equal(L.isCompleteTime('08:30'), true);
 });
+
+test('frequência semanal: doses só nos dias marcados e estoque proporcional', () => {
+  const s = L.initial();
+  const m = s.medications[0];
+  const tue = '2026-12-15'; // terça-feira
+  const wed = '2026-12-16';
+  m.prescribedOn = '2026-01-01';
+  m.days = [2];
+  assert.equal(L.dosesOn(s, tue, true).filter(d => d.med.id === m.id).length, m.times.length);
+  assert.equal(L.dosesOn(s, wed, true).filter(d => d.med.id === m.id).length, 0);
+  assert.equal(L.frequencyLabel([2]), '1x por semana');
+  assert.equal(L.frequencyLabel(L.ALL_DAYS), 'Todos os dias');
+  // 1 dia por semana: 14 comprimidos duram 7 dias de consumo médio => 14 / (2/7) = 49 dias
+  assert.equal(L.stockStatus({ ...m, doseQuantity: 1, stock: 14 }), 'ok');
+  assert.throws(() => L.saveMedication(s, { ...{ id: m.id, name: m.name, recipientId: m.recipientId, prescribedOn: m.prescribedOn, endsOn: '', stock: '5', unit: m.unit, doseQuantity: '1', times: ['08:00'], note: '' }, days: [] }), /dia da semana/);
+  L.saveMedication(s, { id: m.id, name: m.name, recipientId: m.recipientId, prescribedOn: m.prescribedOn, endsOn: '', stock: '5', unit: m.unit, doseQuantity: '1', times: ['08:00'], note: '' });
+  assert.equal(L.medDays(s.medications[0]).length, 7);
+});

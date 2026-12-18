@@ -19,7 +19,7 @@ export const MED_UNITS = ['comprimido(s)', 'fração(ões) (½)', 'fração(ões
 
 export type Medication = {
   id: string; name: string; prescribedOn: string; endsOn: string; stock: number; unit: string;
-  doseQuantity: number; times: string[]; note: string; recipientId: string; prescriptionDocumentId?: string;
+  doseQuantity: number; times: string[]; /** Dias da semana (0=dom … 6=sáb). Ausente = todos os dias. */ days?: number[]; note: string; recipientId: string; prescriptionDocumentId?: string;
 };
 export type MedLog = {
   id: string; type: 'dose' | 'purchase'; medicationId: string; recipientId: string; doseKey: string;
@@ -144,13 +144,22 @@ export const orderedTasks = (s: State) =>
 export const responsibleText = (s: State, t: Task) =>
   t.ownerId ? 'Responsável: ' + personName(s, t.ownerId) : t.inviteeId ? 'Convite para ' + personName(s, t.inviteeId) : 'Ninguém convidado';
 
+/** Dias da semana na ordem do app (seg → dom), com o número do dia (0=dom … 6=sáb). */
+export const WEEK_DAYS = [
+  { value: 1, short: 'Seg', long: 'Segunda-feira' }, { value: 2, short: 'Ter', long: 'Terça-feira' }, { value: 3, short: 'Qua', long: 'Quarta-feira' },
+  { value: 4, short: 'Qui', long: 'Quinta-feira' }, { value: 5, short: 'Sex', long: 'Sexta-feira' }, { value: 6, short: 'Sáb', long: 'Sábado' },
+  { value: 0, short: 'Dom', long: 'Domingo' },
+];
+export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+export const medDays = (m: Pick<Medication, 'days'>) => (m.days && m.days.length ? m.days : ALL_DAYS);
+export const frequencyLabel = (days: number[]) => days.length >= 7 ? 'Todos os dias' : `${days.length}x por semana`;
 export const doseKey = (m: Medication, date: string, time: string) => `${m.id}|${date}|${time}`;
 export type Dose = { med: Medication; time: string; key: string; date: string; done: boolean };
 export function dosesOn(s: State, date = today(), all = false): Dose[] {
   return s.medications
     .filter(m => canSee(s, m.recipientId) && (all || shown(s, m.recipientId)))
     .flatMap(m => (m.times || [])
-      .filter(() => m.prescribedOn <= date && (!m.endsOn || m.endsOn >= date))
+      .filter(() => m.prescribedOn <= date && (!m.endsOn || m.endsOn >= date) && medDays(m).includes(parseDate(date).getDay()))
       .map(time => {
         const key = doseKey(m, date, time);
         return { med: m, time, key, date, done: s.medLog.some(x => x.type === 'dose' && x.doseKey === key) };
@@ -175,7 +184,8 @@ export const ownMed = (s: State, id: string) => { const m = findMed(s, id); retu
 /** Avisa quando o saldo cobre no máximo este número de dias de doses. */
 export const STOCK_ALERT_DAYS = 3;
 export type StockStatus = 'ok' | 'low' | 'out';
-const dailyUse = (m: Medication) => m.doseQuantity * Math.max(m.times.length, 1);
+/** Consumo médio por dia: dose × horários, proporcional aos dias da semana em que toma. */
+const dailyUse = (m: Medication) => m.doseQuantity * Math.max(m.times.length, 1) * medDays(m).length / 7;
 /** 'out': não dá para uma dose; 'low': cobre até STOCK_ALERT_DAYS dias; 'ok': saldo confortável. */
 export const stockStatus = (m: Medication): StockStatus =>
   m.stock < m.doseQuantity ? 'out' : m.stock <= dailyUse(m) * STOCK_ALERT_DAYS ? 'low' : 'ok';
@@ -313,9 +323,10 @@ export function addDocument(s: State, v: { name: string; category: string; recip
 
 const parseNumber = (v: string | number) => Number(String(v).replace(',', '.'));
 
-export type MedInput = { id?: string; name: string; recipientId: string; prescribedOn: string; endsOn: string; stock: string; unit: string; doseQuantity: string; times: string[]; note: string };
+export type MedInput = { id?: string; name: string; recipientId: string; prescribedOn: string; endsOn: string; stock: string; unit: string; doseQuantity: string; times: string[]; days?: number[]; note: string };
 export function saveMedication(s: State, v: MedInput, prescription?: StoredFile) {
   const times = [...new Set(v.times.map(x => x.trim()).filter(Boolean))].sort();
+  const days = [...new Set(v.days ?? ALL_DAYS)].filter(d => ALL_DAYS.includes(d)).sort((a, b) => a - b);
   if (!v.name.trim()) throw Error('Informe o nome do medicamento.');
   if (!recipient(s, v.recipientId)) throw Error('Escolha a pessoa cuidada.');
   if (!canSee(s, v.recipientId)) throw Error(NO_ACCESS);
@@ -327,9 +338,10 @@ export function saveMedication(s: State, v: MedInput, prescription?: StoredFile)
   if (stock < 0) throw Error('A quantidade disponível não pode ser negativa.');
   if (!String(v.doseQuantity).trim() || !Number.isFinite(doseQuantity)) throw Error('Informe a quantidade por dose.');
   if (doseQuantity < 1) throw Error('A quantidade por dose deve ser 1 ou mais.');
+  if (!days.length) throw Error('Escolha pelo menos um dia da semana.');
   if (!times.length) throw Error('Adicione pelo menos um horário no dia.');
   if (times.some(x => !TIME_RE.test(x))) throw Error('Use horários no formato 08:00.');
-  const data = { name: v.name.trim(), recipientId: v.recipientId, prescribedOn: v.prescribedOn, endsOn: v.endsOn, stock, unit: v.unit.trim(), doseQuantity, times, note: v.note.trim() };
+  const data = { name: v.name.trim(), recipientId: v.recipientId, prescribedOn: v.prescribedOn, endsOn: v.endsOn, stock, unit: v.unit.trim(), doseQuantity, times, days, note: v.note.trim() };
   let m = v.id ? ownMed(s, v.id) : undefined;
   if (v.id && !m) throw Error('Medicamento não encontrado.');
   if (m) {

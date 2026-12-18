@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { MedLogRow, openDoc } from '@/components/domain';
 import { Button, Card, Empty, Heading, P, RecipientChip, Row, Screen, SectionHead, Tag } from '@/components/ui';
-import { displayDate, isLowStock, medicationIcs, recipientName, shown, stockDaysLeft, stockStatus } from '@/lib/logic';
+import { displayDate, frequencyLabel, isLowStock, medDays, WEEK_DAYS, medicationIcs, recipientName, shown, stockDaysLeft, stockStatus } from '@/lib/logic';
 import { shareText } from '@/lib/files';
 import { useStore } from '@/store';
 import { colors } from '@/theme';
@@ -37,6 +37,7 @@ export default function Medications() {
               {low ? <Text style={s.lowText}>{stockStatus(m) === 'out' ? '· acabou' : `· acabando (cerca de ${stockDaysLeft(m)} dia(s))`}</Text> : null}
             </View>
             <P muted small>Disponíveis · {m.doseQuantity} por dose</P>
+            <P muted small>{frequencyLabel(medDays(m))}{medDays(m).length < 7 ? ' · ' + WEEK_DAYS.filter(d => medDays(m).includes(d.value)).map(d => d.short).join(', ') : ''}</P>
             <Row>{m.times.map(t => <Tag key={t}>{t}</Tag>)}</Row>
             <P muted small>Prescrição: {displayDate(m.prescribedOn)}{m.endsOn ? ' até ' + displayDate(m.endsOn) : ''}</P>
             {m.note ? <P muted small>{m.note}</P> : null}

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { confirmAction } from '@/lib/confirm';
 import { deleteFiles, storeFile, type PickedFile } from '@/lib/files';
 import {
-  addDays, addDocument, addMember, DOC_CATEGORIES, defaultRecipient, findMed, current, findTask, finishTask, isCompleteTime, maskTime, MED_UNITS, PROOF_CATEGORIES,
+  addDays, addDocument, addMember, DOC_CATEGORIES, defaultRecipient, findMed, current, findTask, finishTask, frequencyLabel, isCompleteTime, medDays, maskTime, MED_UNITS, PROOF_CATEGORIES, WEEK_DAYS,
   recipient, registerMedEvent, roleText, saveMedication, saveRecipient, saveTask, today, type Role, type StoredFile,
   visibleRecipients,
 } from '@/lib/logic';
@@ -268,6 +268,7 @@ function MedicationForm({ id }: { id?: string }) {
     stock: String(m?.stock ?? 0), unit: m?.unit || 'comprimido(s)', doseQuantity: String(m?.doseQuantity ?? 1), note: m?.note || '',
   });
   const [times, setTimes] = useState<string[]>(m?.times || []);
+  const [days, setDays] = useState<number[]>(m ? medDays(m) : [0, 1, 2, 3, 4, 5, 6]);
   const [newTime, setNewTime] = useState('');
   const [file, setFile] = useState<PickedFile | null>(null);
   const { saving, setSaving, store } = useStoring();
@@ -278,7 +279,7 @@ function MedicationForm({ id }: { id?: string }) {
     const stored = await store(file);
     setSaving(false);
     if (stored === null) return;
-    const ok = update(s => { saveMedication(s, { id, ...v, times }, stored); return stored ? 'Medicamento e receita salvos.' : 'Medicamento salvo.'; });
+    const ok = update(s => { saveMedication(s, { id, ...v, times, days }, stored); return stored ? 'Medicamento e receita salvos.' : 'Medicamento salvo.'; });
     if (ok) closeSheet(); else if (stored) deleteFiles([stored.fileUri]);
   };
   return (
@@ -295,7 +296,21 @@ function MedicationForm({ id }: { id?: string }) {
       <TextField label="Quantidade disponível" value={v.stock} onChangeText={set('stock')} keyboardType="decimal-pad" />
       <TextField label="Quantidade por dose" value={v.doseQuantity} onChangeText={set('doseQuantity')} keyboardType="decimal-pad" />
       <View style={{ gap: 6 }}>
-        <Label>Horários diários</Label>
+        <Label>Dias da semana *</Label>
+        <View style={{ flexDirection: 'row', gap: 5 }}>
+          {WEEK_DAYS.map(d => {
+            const on = days.includes(d.value);
+            return (
+              <Pressable key={d.value} onPress={() => setDays(ds => on ? ds.filter(x => x !== d.value) : [...ds, d.value])}
+                accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={d.long}
+                style={[s.chip, on && s.chipOn, { flex: 1, paddingHorizontal: 0, alignItems: 'center' }]}>
+                <Text style={[s.chipText, on && { color: '#fff' }]}>{d.short}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={{ color: colors.muted, fontWeight: '700' }}>{days.length ? frequencyLabel(days) : 'Nenhum dia escolhido'}</Text>
+        <Label>Horários nos dias escolhidos</Label>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
           {times.map(t => (
             <Pressable key={t} onPress={() => setTimes(ts => ts.filter(x => x !== t))} style={s.timeChip} accessibilityLabel={`Remover horário ${t}`}>
