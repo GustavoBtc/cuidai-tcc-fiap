@@ -119,6 +119,29 @@ test('saldo baixo: status, mensagem e lembretes', () => {
   assert.ok(!L.upcomingReminders(s).some(r => r.id.startsWith('stock|' + m.id)));
 });
 
+test('estoque para 3 dias ou menos avisa todos que cuidam da pessoa', () => {
+  const base = L.initial();
+  const m0 = base.medications[0];
+  const med = { ...m0, doseQuantity: 1, times: ['08:00', '20:00'], endsOn: '' };
+  assert.equal(L.stockStatus({ ...med, stock: 6 }), 'low');
+  assert.equal(L.stockStatus({ ...med, stock: 7 }), 'ok');
+  const alerted = (user, filter) => {
+    const s = L.initial();
+    s.medications[0] = { ...med, stock: 6 };
+    L.switchUser(s, user);
+    if (filter) s.activeRecipient = filter;
+    return L.upcomingReminders(s, new Date(), 7).some(r => r.id.startsWith('stock|' + med.id));
+  };
+  const cared = L.initial().people.filter(p => p.recipientIds.includes(med.recipientId)).map(p => p.id);
+  assert.ok(cared.length >= 3);
+  for (const id of cared) {
+    assert.equal(alerted(id), true, id + ' deve receber o aviso');
+    assert.equal(alerted(id, 'r2'), true, id + ' recebe mesmo com outro filtro ativo');
+  }
+  const outsiders = L.initial().people.filter(p => !p.recipientIds.includes(med.recipientId)).map(p => p.id);
+  for (const id of outsiders) assert.equal(alerted(id), false);
+});
+
 test('filtro por pessoa cuidada separa compromissos e doses', () => {
   const s = L.initial();
   s.activeRecipient = 'r1';
@@ -223,4 +246,14 @@ test('documentos, doses registradas e alertas da pessoa cuidada são comuns a qu
   assert.deepEqual({ docs: marina.docs, logs: marina.logs, low: marina.low.includes(med.id) }, { docs: 0, logs: 0, low: false });
   L.switchUser(s, 'marina');
   assert.equal(L.ownTask(s, 't1'), undefined);
+});
+
+test('horário digitado só vale com 4 números', () => {
+  assert.equal(L.maskTime('0'), '0');
+  assert.equal(L.maskTime('083'), '08:3');
+  assert.equal(L.maskTime('08:30xx9'), '08:30');
+  assert.equal(L.isCompleteTime('08:3'), false);
+  assert.equal(L.isCompleteTime('25:00'), false);
+  assert.equal(L.isCompleteTime('08:60'), false);
+  assert.equal(L.isCompleteTime('08:30'), true);
 });

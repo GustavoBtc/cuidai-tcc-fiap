@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { confirmAction } from '@/lib/confirm';
 import { deleteFiles, storeFile, type PickedFile } from '@/lib/files';
 import {
-  addDays, addDocument, addMember, DOC_CATEGORIES, defaultRecipient, findMed, current, findTask, finishTask, MED_UNITS, PROOF_CATEGORIES,
+  addDays, addDocument, addMember, DOC_CATEGORIES, defaultRecipient, findMed, current, findTask, finishTask, isCompleteTime, maskTime, MED_UNITS, PROOF_CATEGORIES,
   recipient, registerMedEvent, roleText, saveMedication, saveRecipient, saveTask, today, type Role, type StoredFile,
   visibleRecipients,
 } from '@/lib/logic';
@@ -267,7 +267,7 @@ function MedicationForm({ id }: { id?: string }) {
     name: m?.name || '', recipientId: m?.recipientId || defaultRecipient(state), prescribedOn: m?.prescribedOn || today(), endsOn: m?.endsOn || '',
     stock: String(m?.stock ?? 0), unit: m?.unit || 'comprimido(s)', doseQuantity: String(m?.doseQuantity ?? 1), note: m?.note || '',
   });
-  const [times, setTimes] = useState<string[]>(m?.times || ['08:00']);
+  const [times, setTimes] = useState<string[]>(m?.times || []);
   const [newTime, setNewTime] = useState('');
   const [file, setFile] = useState<PickedFile | null>(null);
   const { saving, setSaving, store } = useStoring();
@@ -305,8 +305,10 @@ function MedicationForm({ id }: { id?: string }) {
           ))}
           {!times.length ? <Text style={{ color: colors.muted }}>Nenhum horário.</Text> : null}
         </View>
-        <DateTimeField label="Adicionar horário" mode="time" value={newTime}
-          onChange={t => { if (t) setTimes(ts => [...new Set([...ts, t])].sort()); setNewTime(''); }} />
+        <TextField label="Novo horário (digite 4 números, ex.: 0830)" value={newTime} onChangeText={x => setNewTime(maskTime(x))}
+          keyboardType="number-pad" maxLength={5} placeholder="HH:MM" />
+        <Button small variant="outline" title="Adicionar horário" disabled={!isCompleteTime(newTime)}
+          onPress={() => { if (isCompleteTime(newTime)) setTimes(ts => [...new Set([...ts, newTime])].sort()); setNewTime(''); }} />
       </View>
       <TextField label="Observação da prescrição" value={v.note} onChangeText={set('note')} multiline maxLength={280} />
     </Frame>

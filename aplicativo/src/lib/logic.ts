@@ -179,6 +179,10 @@ const dailyUse = (m: Medication) => m.doseQuantity * Math.max(m.times.length, 1)
 /** 'out': não dá para uma dose; 'low': cobre até STOCK_ALERT_DAYS dias; 'ok': saldo confortável. */
 export const stockStatus = (m: Medication): StockStatus =>
   m.stock < m.doseQuantity ? 'out' : m.stock <= dailyUse(m) * STOCK_ALERT_DAYS ? 'low' : 'ok';
+/** Máscara de horário digitado: só números, no máximo 4, com ':' depois da hora (ex.: '0830' -> '08:30'). */
+export const maskTime = (text: string) => { const d = text.replace(/\D/g, '').slice(0, 4); return d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d; };
+/** Horário só vale quando os 4 números foram digitados e a hora/minutos existem. */
+export const isCompleteTime = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 export const stockDaysLeft = (m: Medication) => Math.floor(m.stock / dailyUse(m));
 export const isLowStock = (m: Medication) => stockStatus(m) !== 'ok';
 export function stockMessage(m: Medication) {

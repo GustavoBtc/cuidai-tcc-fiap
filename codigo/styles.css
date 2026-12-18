@@ -24,3 +24,5 @@
 .chev{color:var(--muted);font-size:20px}
 .button.full{margin-top:14px}
 .login{position:fixed;inset:0;z-index:100;background:var(--cream);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center}.login[hidden]{display:none}.login h1{margin:8px 0 0;font-size:24px}.login p{color:var(--muted);margin:0;max-width:380px}.login-list{display:grid;gap:10px;width:min(380px,100%);margin-top:10px}.login-person{display:flex;align-items:center;gap:12px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;font:inherit;color:var(--ink)}.login-person:hover{background:var(--sage)}.login-person small{display:block;color:var(--muted)}
+
+.field-group{display:grid;gap:7px;font-weight:700}.time-chips{display:flex;gap:6px;flex-wrap:wrap}.time-chips button{background:var(--sage);color:var(--green);border:0;border-radius:7px;padding:6px 9px;font-weight:800;font-size:13px}.time-chips .none{color:var(--muted);font-weight:400}.time-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.time-add input{width:auto}
