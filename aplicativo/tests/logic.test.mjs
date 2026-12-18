@@ -102,7 +102,7 @@ test('campos obrigatórios do medicamento', () => {
   bad({ stock: '-1' }, /negativa/);
   bad({ doseQuantity: '' }, /por dose/);
   bad({ doseQuantity: '0,5' }, /1 ou mais/);
-  bad({ times: [] }, /pelo menos um horário/);
+  bad({ times: [] }, /horário das doses/);
   assert.doesNotThrow(() => L.saveMedication(s, ok));
 });
 
@@ -248,14 +248,11 @@ test('documentos, doses registradas e alertas da pessoa cuidada são comuns a qu
   assert.equal(L.ownTask(s, 't1'), undefined);
 });
 
-test('horário digitado só vale com 4 números', () => {
-  assert.equal(L.maskTime('0'), '0');
-  assert.equal(L.maskTime('083'), '08:3');
-  assert.equal(L.maskTime('08:30xx9'), '08:30');
-  assert.equal(L.isCompleteTime('08:3'), false);
-  assert.equal(L.isCompleteTime('25:00'), false);
-  assert.equal(L.isCompleteTime('08:60'), false);
-  assert.equal(L.isCompleteTime('08:30'), true);
+test('horas 00–23 e minutos 00–59 para escolher', () => {
+  assert.equal(L.HOURS.length, 24);
+  assert.equal(L.MINUTES.length, 60);
+  assert.equal(L.HOURS[0], '00');
+  assert.equal(L.MINUTES[59], '59');
 });
 
 test('frequência semanal: doses só nos dias marcados e estoque proporcional', () => {
@@ -274,4 +271,39 @@ test('frequência semanal: doses só nos dias marcados e estoque proporcional', 
   assert.throws(() => L.saveMedication(s, { ...{ id: m.id, name: m.name, recipientId: m.recipientId, prescribedOn: m.prescribedOn, endsOn: '', stock: '5', unit: m.unit, doseQuantity: '1', times: ['08:00'], note: '' }, days: [] }), /dia da semana/);
   L.saveMedication(s, { id: m.id, name: m.name, recipientId: m.recipientId, prescribedOn: m.prescribedOn, endsOn: '', stock: '5', unit: m.unit, doseQuantity: '1', times: ['08:00'], note: '' });
   assert.equal(L.medDays(s.medications[0]).length, 7);
+});
+
+test('vezes ao dia: precisa escolher e bater com o número de horários', () => {
+  const s = L.initial(); const m = s.medications[0];
+  const v = { id: m.id, name: m.name, recipientId: m.recipientId, prescribedOn: m.prescribedOn, endsOn: '', stock: '5', unit: m.unit, doseQuantity: '1', times: ['08:00', '20:00'], note: '' };
+  assert.throws(() => L.saveMedication(s, { ...v, perDay: 0 }), /quantas vezes/);
+  assert.throws(() => L.saveMedication(s, { ...v, perDay: 3 }), /3x ao dia/);
+  assert.doesNotThrow(() => L.saveMedication(s, { ...v, perDay: 2 }));
+  assert.equal(L.perDayLabel(2), '2x ao dia');
+});
+
+test('horário de início e intervalo geram os horários das doses', () => {
+  assert.deepEqual(L.buildTimes('08:00', 0, 1), ['08:00']);
+  assert.deepEqual(L.buildTimes('10:00', 480, 3), []);
+  assert.deepEqual(L.buildTimes('06:00', 480, 3), ['06:00', '14:00', '22:00']);
+  assert.deepEqual(L.buildTimes('08:00', 720, 2), ['08:00', '20:00']);
+  assert.deepEqual(L.buildTimes('14:00', 720, 2), []);
+  assert.deepEqual(L.buildTimes('08:0', 360, 2), []);
+  assert.deepEqual(L.buildTimes('08:00', 0, 2), []);
+  assert.deepEqual(L.inferSchedule(['06:00', '14:00', '22:00']), { start: '06:00', interval: 480 });
+  assert.deepEqual(L.inferSchedule(['08:00', '09:30']), { start: '08:00', interval: 90 });
+  assert.deepEqual(L.buildTimes('08:00', 90, 3), ['08:00', '09:30', '11:00']);
+  assert.deepEqual(L.inferSchedule(['08:00', '09:00', '11:00']), { start: '08:00', interval: 0 });
+});
+
+test('erro de campo obrigatório indica qual campo destacar', () => {
+  const s = L.initial(); const m = s.medications[0];
+  const v = { id: m.id, name: '', recipientId: m.recipientId, prescribedOn: m.prescribedOn, endsOn: '', stock: '5', unit: m.unit, doseQuantity: '1', times: ['08:00'], note: '' };
+  const field = fn => { try { fn(); } catch (e) { return e.field; } };
+  assert.equal(field(() => L.saveMedication(s, v)), 'name');
+  assert.equal(field(() => L.saveMedication(s, { ...v, name: 'X', stock: '' })), 'stock');
+  assert.equal(field(() => L.saveMedication(s, { ...v, name: 'X', times: [] })), 'times');
+  assert.equal(field(() => L.saveMedication(s, { ...v, name: 'X', days: [] })), 'days');
+  assert.equal(field(() => L.saveRecipient(s, { name: '', relation: '', note: '' })), 'name,relation');
+  assert.equal(field(() => L.saveTask(s, { title: '', recipientId: 'r1', date: '2026-12-20', time: '09:00', place: '', inviteeId: '', backupId: '', note: '' })), 'title');
 });

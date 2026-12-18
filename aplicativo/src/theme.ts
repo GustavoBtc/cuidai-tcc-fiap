@@ -13,6 +13,7 @@ export const colors = {
   line: '#d7e4da',
   inputLine: '#b9d0c1',
   amber: '#a4612d',
+  danger: '#c62828',
   amberBg: '#fff1e2',
   amberText: '#79542d',
   blue: '#476a83',

@@ -27,3 +27,7 @@
 
 .field-group{display:grid;gap:7px;font-weight:700}.time-chips{display:flex;gap:6px;flex-wrap:wrap}.time-chips button{background:var(--sage);color:var(--green);border:0;border-radius:7px;padding:6px 9px;font-weight:800;font-size:13px}.time-chips .none{color:var(--muted);font-weight:400}.time-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.time-add input{width:auto}
 .day-chips{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.day-chips button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:8px 0;font-weight:800;font-size:13px}.day-chips button.on{background:var(--green);border-color:var(--green);color:#fff}
+.field-group label[hidden]{display:none}
+.clock-pick{display:grid;gap:7px;font-weight:700}.clock-pick[hidden]{display:none}.clock-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.clock-row label{display:grid;gap:5px;font-weight:600;font-size:13px}
+.invalid{border-color:#c62828!important;outline:2px solid #c62828;outline-offset:1px;border-radius:9px}
+.field-error{display:block;color:#c62828;font-weight:700;font-size:12.5px;margin-top:4px}

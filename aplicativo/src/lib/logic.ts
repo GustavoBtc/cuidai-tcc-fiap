@@ -152,6 +152,31 @@ export const WEEK_DAYS = [
 ];
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 export const medDays = (m: Pick<Medication, 'days'>) => (m.days && m.days.length ? m.days : ALL_DAYS);
+/** Opções de vezes ao dia; o número de horários cadastrados precisa ser igual à escolha. */
+export const DOSES_PER_DAY = [1, 2, 3, 4, 6, 8];
+export const perDayLabel = (n: number) => `${n}x ao dia`;
+/** Opções de hora (00–23) e minutos (00–59) para escolher o horário. */
+export const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+export const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+const fromMin = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+/** Horários das doses a partir da primeira e do intervalo (em minutos). Vazio se faltar dado ou passar da meia-noite. */
+export function buildTimes(start: string, intervalMin: number, n: number): string[] {
+  if (!isCompleteTime(start) || !n) return [];
+  if (n === 1) return [start];
+  if (!intervalMin) return [];
+  const out = Array.from({ length: n }, (_, i) => toMin(start) + i * intervalMin);
+  return out[n - 1] >= 24 * 60 ? [] : out.map(fromMin);
+}
+/** Deduz início e intervalo (em minutos) de horários já salvos; intervalo 0 se forem irregulares ou houver só um. */
+export function inferSchedule(times: string[]) {
+  const ts = [...times].sort();
+  if (!ts.length) return { start: '', interval: 0 };
+  if (ts.length === 1) return { start: ts[0], interval: 0 };
+  const gap = toMin(ts[1]) - toMin(ts[0]);
+  const even = gap > 0 && ts.every((x, i) => toMin(x) === toMin(ts[0]) + i * gap);
+  return { start: ts[0], interval: even ? gap : 0 };
+}
 export const frequencyLabel = (days: number[]) => days.length >= 7 ? 'Todos os dias' : `${days.length}x por semana`;
 export const doseKey = (m: Medication, date: string, time: string) => `${m.id}|${date}|${time}`;
 export type Dose = { med: Medication; time: string; key: string; date: string; done: boolean };
@@ -176,6 +201,11 @@ export const taskPermissions = (s: State, t: Task) => {
     finish: ok && t.status === 'accepted' && t.ownerId === s.activeUser,
   };
 };
+/** Erro de validação ligado a um ou mais campos do formulário (nomes separados por vírgula), para destacá-los em vermelho. */
+export class FieldError extends Error {
+  field: string;
+  constructor(field: string, message: string) { super(message); this.field = field; }
+}
 const NO_ACCESS = 'Você não tem acesso a essa pessoa cuidada.';
 /** Compromisso ou medicamento só existem para quem tem acesso à pessoa cuidada. */
 export const ownTask = (s: State, id: string) => { const t = findTask(s, id); return t && canSee(s, t.recipientId) ? t : undefined; };
@@ -189,8 +219,6 @@ const dailyUse = (m: Medication) => m.doseQuantity * Math.max(m.times.length, 1)
 /** 'out': não dá para uma dose; 'low': cobre até STOCK_ALERT_DAYS dias; 'ok': saldo confortável. */
 export const stockStatus = (m: Medication): StockStatus =>
   m.stock < m.doseQuantity ? 'out' : m.stock <= dailyUse(m) * STOCK_ALERT_DAYS ? 'low' : 'ok';
-/** Máscara de horário digitado: só números, no máximo 4, com ':' depois da hora (ex.: '0830' -> '08:30'). */
-export const maskTime = (text: string) => { const d = text.replace(/\D/g, '').slice(0, 4); return d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d; };
 /** Horário só vale quando os 4 números foram digitados e a hora/minutos existem. */
 export const isCompleteTime = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 export const stockDaysLeft = (m: Medication) => Math.floor(m.stock / dailyUse(m));
@@ -237,13 +265,13 @@ export function replaceTask(s: State, id: string) {
 
 export type TaskInput = { id?: string; title: string; recipientId: string; date: string; time: string; place: string; inviteeId: string; backupId: string; note: string };
 export function saveTask(s: State, v: TaskInput) {
-  if (!recipient(s, v.recipientId)) throw Error('Escolha a pessoa cuidada.');
+  if (!recipient(s, v.recipientId)) throw new FieldError('recipientId', 'Escolha a pessoa cuidada.');
   if (!canSee(s, v.recipientId)) throw Error(NO_ACCESS);
-  if (!v.title.trim()) throw Error('Informe o compromisso.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date)) throw Error('Informe a data.');
-  if (!TIME_RE.test(v.time)) throw Error('Informe o horário.');
-  if (!v.place.trim()) throw Error('Informe o local.');
-  if (v.inviteeId && v.inviteeId === v.backupId) throw Error('Escolha pessoas diferentes para responsável e substituto.');
+  if (!v.title.trim()) throw new FieldError('title', 'Informe o compromisso.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date)) throw new FieldError('date', 'Informe a data.');
+  if (!TIME_RE.test(v.time)) throw new FieldError('time', 'Informe o horário.');
+  if (!v.place.trim()) throw new FieldError('place', 'Informe o local.');
+  if (v.inviteeId && v.inviteeId === v.backupId) throw new FieldError('inviteeId,backupId', 'Escolha pessoas diferentes para responsável e substituto.');
   for (const [id, label] of [[v.inviteeId, 'O responsável convidado'], [v.backupId, 'O substituto']] as const) {
     const p = id ? person(s, id) : undefined;
     if (id && (!p || !hasAccess(p, v.recipientId))) throw Error(label + ' não tem acesso a ' + recipientName(s, v.recipientId) + '.');
@@ -311,7 +339,7 @@ export function removeLibraryDoc(s: State, id: string): string[] {
 }
 
 export function addDocument(s: State, v: { name: string; category: string; recipientId: string; taskId?: string; medicationId?: string; file: StoredFile }) {
-  if (!v.name.trim()) throw Error('Dê um nome ao documento.');
+  if (!v.name.trim()) throw new FieldError('name', 'Dê um nome ao documento.');
   const t = v.taskId ? ownTask(s, v.taskId) : undefined, m = v.medicationId ? ownMed(s, v.medicationId) : undefined;
   if (!canSee(s, t?.recipientId || m?.recipientId || v.recipientId)) throw Error(NO_ACCESS);
   const d = newLibraryDoc(s, v.name.trim(), v.category, v.file, t?.id || '', m?.id || '', t?.recipientId || m?.recipientId || v.recipientId);
@@ -323,23 +351,25 @@ export function addDocument(s: State, v: { name: string; category: string; recip
 
 const parseNumber = (v: string | number) => Number(String(v).replace(',', '.'));
 
-export type MedInput = { id?: string; name: string; recipientId: string; prescribedOn: string; endsOn: string; stock: string; unit: string; doseQuantity: string; times: string[]; days?: number[]; note: string };
+export type MedInput = { id?: string; name: string; recipientId: string; prescribedOn: string; endsOn: string; stock: string; unit: string; doseQuantity: string; times: string[]; days?: number[]; perDay?: number; note: string };
 export function saveMedication(s: State, v: MedInput, prescription?: StoredFile) {
   const times = [...new Set(v.times.map(x => x.trim()).filter(Boolean))].sort();
   const days = [...new Set(v.days ?? ALL_DAYS)].filter(d => ALL_DAYS.includes(d)).sort((a, b) => a - b);
-  if (!v.name.trim()) throw Error('Informe o nome do medicamento.');
-  if (!recipient(s, v.recipientId)) throw Error('Escolha a pessoa cuidada.');
+  if (!v.name.trim()) throw new FieldError('name', 'Informe o nome do medicamento.');
+  if (!recipient(s, v.recipientId)) throw new FieldError('recipientId', 'Escolha a pessoa cuidada.');
   if (!canSee(s, v.recipientId)) throw Error(NO_ACCESS);
-  if (!v.prescribedOn) throw Error('Informe a data da prescrição.');
-  if (v.endsOn && v.endsOn < v.prescribedOn) throw Error('O fim da prescrição deve ser após o início.');
-  if (!v.unit.trim()) throw Error('Escolha a unidade.');
+  if (!v.prescribedOn) throw new FieldError('prescribedOn', 'Informe a data da prescrição.');
+  if (v.endsOn && v.endsOn < v.prescribedOn) throw new FieldError('endsOn', 'O fim da prescrição deve ser após o início.');
+  if (!v.unit.trim()) throw new FieldError('unit', 'Escolha a unidade.');
   const stock = parseNumber(v.stock), doseQuantity = parseNumber(v.doseQuantity);
-  if (!String(v.stock).trim() || !Number.isFinite(stock)) throw Error('Informe a quantidade disponível.');
-  if (stock < 0) throw Error('A quantidade disponível não pode ser negativa.');
-  if (!String(v.doseQuantity).trim() || !Number.isFinite(doseQuantity)) throw Error('Informe a quantidade por dose.');
-  if (doseQuantity < 1) throw Error('A quantidade por dose deve ser 1 ou mais.');
-  if (!days.length) throw Error('Escolha pelo menos um dia da semana.');
-  if (!times.length) throw Error('Adicione pelo menos um horário no dia.');
+  if (!String(v.stock).trim() || !Number.isFinite(stock)) throw new FieldError('stock', 'Informe a quantidade disponível.');
+  if (stock < 0) throw new FieldError('stock', 'A quantidade disponível não pode ser negativa.');
+  if (!String(v.doseQuantity).trim() || !Number.isFinite(doseQuantity)) throw new FieldError('doseQuantity', 'Informe a quantidade por dose.');
+  if (doseQuantity < 1) throw new FieldError('doseQuantity', 'A quantidade por dose deve ser 1 ou mais.');
+  if (!days.length) throw new FieldError('days', 'Escolha pelo menos um dia da semana.');
+  if ('perDay' in v && !v.perDay) throw new FieldError('perDay', 'Escolha quantas vezes ao dia toma.');
+  if (!times.length) throw new FieldError('times', 'Informe o horário das doses.');
+  if (v.perDay && times.length !== v.perDay) throw new FieldError('times', `Para ${perDayLabel(v.perDay)}, informe ${v.perDay} horário(s). Hoje há ${times.length}.`);
   if (times.some(x => !TIME_RE.test(x))) throw Error('Use horários no formato 08:00.');
   const data = { name: v.name.trim(), recipientId: v.recipientId, prescribedOn: v.prescribedOn, endsOn: v.endsOn, stock, unit: v.unit.trim(), doseQuantity, times, days, note: v.note.trim() };
   let m = v.id ? ownMed(s, v.id) : undefined;
@@ -365,7 +395,7 @@ export function registerMedEvent(s: State, v: { type: 'dose' | 'purchase'; medic
   if (v.type === 'dose' && (!key.startsWith(m.id + '|' + today() + '|') || s.medLog.some(x => x.type === 'dose' && x.doseKey === key)))
     throw Error('Esta dose já foi registrada ou não é de hoje.');
   const quantity = v.type === 'dose' ? m.doseQuantity : parseNumber(v.quantity ?? '');
-  if (!Number.isFinite(quantity) || quantity <= 0) throw Error('Informe uma quantidade válida.');
+  if (!Number.isFinite(quantity) || quantity <= 0) throw new FieldError('quantity', 'Informe uma quantidade válida.');
   if (v.type === 'dose' && m.stock < quantity) throw Error('Saldo insuficiente. Registre a compra ou corrija o saldo.');
   let documentId = '';
   if (v.proof) documentId = newLibraryDoc(s, (v.type === 'purchase' ? 'Comprovante de compra · ' : 'Comprovante de dose · ') + m.name, v.type === 'purchase' ? 'Nota fiscal ou recibo' : 'Outro', v.proof, '', m.id).id;
@@ -378,7 +408,7 @@ export function registerMedEvent(s: State, v: { type: 'dose' | 'purchase'; medic
 
 export function saveRecipient(s: State, v: { id?: string; name: string; relation: string; note: string }) {
   const name = v.name.trim(), relation = v.relation.trim();
-  if (!name || !relation) throw Error('Preencha nome e relação com a família.');
+  if (!name || !relation) throw new FieldError([!name && 'name', !relation && 'relation'].filter(Boolean).join(','), 'Preencha nome e relação com a família.');
   if (v.id && !canSee(s, v.id)) throw Error(NO_ACCESS);
   let p = v.id ? recipient(s, v.id) : undefined;
   if (p) { Object.assign(p, { name, relation, note: v.note.trim() }); log(s, 'Pessoa cuidada atualizada', name, p.id); }
@@ -394,9 +424,9 @@ export function switchUser(s: State, id: string) {
 
 /** Só dá acesso a pessoas cuidadas que quem cadastra também enxerga. */
 export function addMember(s: State, v: { name: string; role: Role; recipientIds: string[] }) {
-  const n = v.name.trim(); if (!n) throw Error('Informe o nome.');
+  const n = v.name.trim(); if (!n) throw new FieldError('name', 'Informe o nome.');
   if (s.people.some(p => p.name.toLocaleLowerCase('pt-BR') === n.toLocaleLowerCase('pt-BR'))) throw Error('Essa pessoa já está na família.');
-  if (!v.recipientIds.length) throw Error('Escolha pelo menos uma pessoa cuidada para esse familiar acompanhar.');
+  if (!v.recipientIds.length) throw new FieldError('recipientIds', 'Escolha pelo menos uma pessoa cuidada para esse familiar acompanhar.');
   if (v.recipientIds.some(r => !canSee(s, r))) throw Error(NO_ACCESS);
   s.people.push({ id: uid(), name: n, role: v.role, recipientIds: [...v.recipientIds] }); log(s, 'Pessoa adicionada à família', n);
   return n + ' foi adicionado(a).';
