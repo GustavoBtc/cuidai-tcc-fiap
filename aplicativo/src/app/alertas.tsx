@@ -51,7 +51,7 @@ export default function Alerts() {
           <Button small icon="notifications-outline" title={permission === 'denied' ? 'Abrir configurações' : 'Permitir notificações'} onPress={allow} />
           <Button small variant="outline" title="Enviar teste" onPress={test} />
         </Row>
-        <P muted small>São agendadas as doses pendentes dos próximos 7 dias e avisos de compromissos (1 dia e 1 hora antes). A lista é refeita a cada alteração.</P>
+        <P muted small>São agendadas as doses pendentes dos próximos 7 dias, avisos de compromissos (1 dia e 1 hora antes) e, às 9h de cada dia, um aviso quando o saldo de um medicamento cobre 3 dias ou menos. A lista é refeita a cada alteração.</P>
       </Card>
       <Card>
         <SectionHead title="Próximos lembretes" />

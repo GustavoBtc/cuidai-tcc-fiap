@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { clearAllFiles } from './lib/files';
-import { initial, migrate, type State } from './lib/logic';
+import { FieldError, initial, migrate, type State } from './lib/logic';
 import { rescheduleAll } from './lib/notifications';
 
 const KEY = 'cuidai-app-v1';
@@ -13,7 +13,8 @@ export type Sheet =
   | { kind: 'outcome'; taskId: string }
   | { kind: 'med'; id?: string }
   | { kind: 'medEvent'; type: 'dose' | 'purchase'; medicationId: string; doseKey?: string }
-  | { kind: 'recipient'; id?: string };
+  | { kind: 'recipient'; id?: string }
+  | { kind: 'user' };
 
 type Ctx = {
   state: State;
@@ -21,6 +22,11 @@ type Ctx = {
   /** Aplica uma mudança. A função recebe uma cópia do estado; se lançar Error, a mensagem vira aviso e nada muda. */
   update: (fn: (draft: State) => string | void) => boolean;
   toast: (message: string) => void;
+  /** Campos (separados por vírgula) do último erro de validação, para destacar em vermelho. */
+  errorField: string;
+  /** Mensagem do último erro de validação, mostrada abaixo do campo. */
+  errorMessage: string;
+  flagField: (name: string, message?: string) => void;
   toastMessage: string;
   sheet: Sheet | null;
   openSheet: (s: Sheet) => void;
@@ -35,6 +41,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [errorField, setErrorField] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const flagField = (name: string, message?: string) => { setErrorField(name); if (message !== undefined) setErrorMessage(message); };
   const ref = useRef(state);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,9 +78,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ref.current = draft;
       setState(draft);
       if (message) toast(message);
+      setErrorField(''); setErrorMessage('');
       return true;
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Não foi possível concluir a ação.');
+      setErrorField(err instanceof FieldError ? err.field : ''); setErrorMessage(err instanceof FieldError ? err.message : '');
       return false;
     }
   }
@@ -85,8 +96,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   const value: Ctx = {
-    state, ready, update, toast, toastMessage, sheet,
-    openSheet: setSheet, closeSheet: () => setSheet(null), reset,
+    state, ready, update, toast, errorField, errorMessage, flagField, toastMessage, sheet,
+    openSheet: s => { setErrorField(''); setSheet(s); }, closeSheet: () => { setErrorField(''); setSheet(null); }, reset,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

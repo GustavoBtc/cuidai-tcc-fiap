@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { Button, Card, Heading, P, Screen, SectionHead, Tag } from '@/components/ui';
+import { visibleRecipients } from '@/lib/logic';
 import { useStore } from '@/store';
 import { colors } from '@/theme';
 
@@ -9,7 +10,7 @@ export default function Recipients() {
     <Screen>
       <Heading title="Pessoas cuidadas" subtitle="Mantenha os registros de cada pessoa separados e escolha uma delas no filtro das telas."
         action={<Button icon="add" title="Adicionar pessoa cuidada" onPress={() => openSheet({ kind: 'recipient' })} />} />
-      {state.careRecipients.map(p => (
+      {visibleRecipients(state).map(p => (
         <Card key={p.id} style={{ borderLeftWidth: 4, borderLeftColor: colors.green }}>
           <SectionHead title={p.name} right={<Button small variant="ghost" title="Editar" onPress={() => openSheet({ kind: 'recipient', id: p.id })} />} />
           <P muted small>{p.relation}</P>

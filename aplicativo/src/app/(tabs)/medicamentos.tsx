@@ -1,8 +1,7 @@
-import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { MedLogRow, openDoc } from '@/components/domain';
 import { Button, Card, Empty, Heading, P, RecipientChip, Row, Screen, SectionHead, Tag } from '@/components/ui';
-import { displayDate, isLowStock, medicationIcs, recipientName, shown } from '@/lib/logic';
+import { displayDate, frequencyLabel, isLowStock, medDays, WEEK_DAYS, medicationIcs, recipientName, shown, stockDaysLeft, stockStatus } from '@/lib/logic';
 import { shareText } from '@/lib/files';
 import { useStore } from '@/store';
 import { colors } from '@/theme';
@@ -35,9 +34,10 @@ export default function Medications() {
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
               <Text style={[s.stock, low && { color: colors.amber }]}>{m.stock}</Text>
               <Text style={{ color: colors.muted }}>{m.unit}</Text>
-              {low ? <Text style={s.lowText}>· saldo baixo</Text> : null}
+              {low ? <Text style={s.lowText}>{stockStatus(m) === 'out' ? '· acabou' : `· acabando (cerca de ${stockDaysLeft(m)} dia(s))`}</Text> : null}
             </View>
             <P muted small>Disponíveis · {m.doseQuantity} por dose</P>
+            <P muted small>{frequencyLabel(medDays(m))}{medDays(m).length < 7 ? ' · ' + WEEK_DAYS.filter(d => medDays(m).includes(d.value)).map(d => d.short).join(', ') : ''}</P>
             <Row>{m.times.map(t => <Tag key={t}>{t}</Tag>)}</Row>
             <P muted small>Prescrição: {displayDate(m.prescribedOn)}{m.endsOn ? ' até ' + displayDate(m.endsOn) : ''}</P>
             {m.note ? <P muted small>{m.note}</P> : null}
@@ -51,7 +51,7 @@ export default function Medications() {
       }) : <Empty>Nenhum medicamento cadastrado.</Empty>}
 
       <Card>
-        <SectionHead title="Histórico de doses e compras" right={<Button small variant="ghost" title="Rotina" onPress={() => router.navigate('/rotina')} />} />
+        <SectionHead title="Histórico de doses e compras" />
         {logs.length ? logs.map(x => <MedLogRow key={x.id} entry={x} />) : <Empty>Nenhum registro ainda.</Empty>}
       </Card>
     </Screen>
